@@ -65,7 +65,28 @@ async function open(browser, state) {
     check(after.y < before.y, `y major step refines (${before.y} → ${after.y})`);
     if (SHOT) await page.screenshot({ path: SHOT, fullPage: true });
     await ctx.close();
-    for (const fn of globalThis.__extraChecks || []) await fn(browser, { open, check, pinch, mockState });
+    // Task 7: 약물 토글, 시작일 + 표준 일정 채우기, 저장 유지
+    {
+      const { page, ctx, errors } = await open(browser, mockState());
+      await page.click('#drugSeg button[data-d="mounjaro"]');
+      const labels = await page.evaluate(() => window.__g1.charts.conc.$g1.decor.bands.map(b => b.label));
+      check(labels.includes('15mg'), 'mounjaro bands include 15mg');
+      await page.fill('#planStart', '2026-09-27');
+      await page.selectOption('#planWeekday', '0');
+      await page.click('#fillStd');
+      check(await page.locator('#doseList tr.dose').count() === 10, 'fill standard → 10 dose rows');
+      await page.reload(); await page.waitForTimeout(200);
+      check(await page.locator('#doseList tr.dose').count() === 10, 'doses persist after reload');
+      await page.click('#drugSeg button[data-d="wegovy"]');
+      check(await page.locator('#doseList tr.dose').count() === 9, 'wegovy records untouched (9)');
+      check(await page.locator('#doseList tr.miss').count() === 1, 'missed slot row shown');
+      await page.click('#todayToggle');
+      check(await page.locator('#doseList tr.dose').count() === 8, 'today toggle removes today dose');
+      await page.locator('#doseList tr.dose').last().locator('select').selectOption('1');
+      check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.at(-1).mg) === 1, 'dose mg edit saved');
+      check(errors.length === 0, 'task7: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
     if (!process.exitCode) console.log('OK');
   } catch (e) { if (!process.exitCode) { console.error(e); process.exitCode = 1; } }
   finally { await browser.close(); }

@@ -74,7 +74,22 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
     <div class="hint">두 손가락으로 좌우 확대·축소, 한 손가락으로 이동, 두 번 탭하면 전체 보기</div>
   </section>
 
-  <div id="sections"></div>
+
+  <div id="sections">
+    <section class="card" id="doseCard">
+      <div class="row"><h2>투약 기록</h2><button class="btn" id="todayToggle"></button></div>
+      <div class="row" style="justify-content:flex-start;margin:4px 0 8px">
+        <label>시작일 <input type="date" id="planStart"></label>
+        <label>요일 <select id="planWeekday"><option value="">-</option><option value="0">일</option><option value="1">월</option><option value="2">화</option><option value="3">수</option><option value="4">목</option><option value="5">금</option><option value="6">토</option></select></label>
+      </div>
+      <div class="row" style="justify-content:flex-start;margin-bottom:6px">
+        <button class="btn" id="fillStd">표준 일정으로 채우기</button>
+        <button class="btn" id="addDose">회차 추가</button>
+      </div>
+      <table><thead><tr><th>#</th><th>날짜</th><th>용량</th><th></th></tr></thead><tbody id="doseList"></tbody></table>
+      <div class="hint">표준 일정 채우기는 시작일부터 오늘까지 비어 있는 주만 라벨 증량표 용량으로 채웁니다. 실제로 맞은 대로 날짜·용량을 고치세요.</div>
+    </section>
+  </div>
 
   <div class="disc">추정 모델이며 실측 농도·의학적 조언이 아님. 용량 결정은 처방의와 상의.</div>
   <div class="ver" id="appVersion"></div>
@@ -179,6 +194,59 @@ function render() {
   renderConc(m);
   for (const r of renderers) r(m);
 }
+
+
+/* ===== 투약 기록 ===== */
+function renderDoses(m) {
+  const { drug, D, plan } = m, tIso = todayIso();
+  $('planStart').value = plan.start || '';
+  $('planWeekday').value = plan.weekday == null ? '' : String(plan.weekday);
+  const hasToday = plan.doses.some(d => d.date === tIso);
+  $('todayToggle').textContent = hasToday ? '✓ 오늘 투약함 (취소)' : '오늘 투약 기록';
+  $('todayToggle').classList.toggle('pri', !hasToday);
+  const misses = new Set(C.missedSlots(m.doses));
+  const rows = [];
+  plan.doses.forEach((d, i) => rows.push({ day: C.dn(d.date), html: `<tr class="dose" data-date="${d.date}"><td>${i + 1}</td>
+    <td><input type="date" value="${d.date}" data-act="date"></td>
+    <td><select data-act="mg">${D.steps.map(s => `<option value="${s}"${s === d.mg ? ' selected' : ''}>${s}mg</option>`).join('')}</select></td>
+    <td><button class="btn" data-act="del" aria-label="삭제">삭제</button></td></tr>` }));
+  for (const day of misses) rows.push({ day, html: `<tr class="miss"><td style="color:var(--red)">✕</td><td colspan="3" style="color:var(--sub)">${fmtDay(day)} 누락</td></tr>` });
+  rows.sort((a, b) => a.day - b.day);
+  $('doseList').innerHTML = rows.map(r => r.html).join('') || `<tr><td colspan="4" class="empty">기록이 없습니다. 시작일을 넣고 표준 일정으로 채우거나 회차를 추가하세요.</td></tr>`;
+}
+renderers.push(renderDoses);
+function tryCommit(fn) { try { commit(fn()); } catch (e) { toast(e.message); render(); } }
+function savePlan() {
+  const wd = $('planWeekday').value;
+  tryCommit(() => IO.setPlan(state, state.drug, { start: $('planStart').value || null, weekday: wd === '' ? null : +wd }));
+}
+$('planStart').addEventListener('change', () => {
+  const v = $('planStart').value;
+  if (v && $('planWeekday').value === '') $('planWeekday').value = String(new Date(C.dn(v) * 864e5).getUTCDay());
+  savePlan();
+});
+$('planWeekday').addEventListener('change', savePlan);
+$('fillStd').addEventListener('click', () => {
+  if (!state.drugs[state.drug].start) return toast('먼저 시작일을 입력하세요');
+  tryCommit(() => IO.fillStandard(state, state.drug, todayIso()));
+});
+$('addDose').addEventListener('click', () => {
+  const p = state.drugs[state.drug], last = p.doses.at(-1);
+  const date = last ? C.isoOf(C.dn(last.date) + 7) : (p.start || todayIso());
+  tryCommit(() => IO.upsertDose(state, state.drug, { date, mg: last ? last.mg : C.DRUGS[state.drug].steps[0] }));
+});
+$('todayToggle').addEventListener('click', () => tryCommit(() => IO.toggleToday(state, state.drug, todayIso())));
+$('doseList').addEventListener('change', e => {
+  const tr = e.target.closest('tr.dose'); if (!tr) return;
+  const old = tr.dataset.date, date = tr.querySelector('[data-act=date]').value, mg = +tr.querySelector('[data-act=mg]').value;
+  if (!date) return render();
+  tryCommit(() => IO.upsertDose(state, state.drug, { date, mg }, old));
+});
+$('doseList').addEventListener('click', e => {
+  if (e.target.dataset.act !== 'del') return;
+  const tr = e.target.closest('tr.dose');
+  if (confirm(`${tr.dataset.date} 기록을 삭제할까요?`)) tryCommit(() => IO.removeDose(state, state.drug, tr.dataset.date));
+});
 
 $('drugSeg').addEventListener('click', e => { const d = e.target.dataset.d; if (d && d !== state.drug) commit({ ...state, drug: d }); });
 $('unitSeg').addEventListener('click', e => { const u = e.target.dataset.u; if (u && u !== state.unit) commit({ ...state, unit: u }); });
