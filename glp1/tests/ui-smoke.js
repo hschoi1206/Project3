@@ -127,6 +127,38 @@ async function open(browser, state) {
       check(errors.length === 0, 'task9: no console errors ' + errors.join('|'));
       await ctx.close();
     }
+    // Task 10: 서비스워커(정적 서버), 백업 내보내기 → 초기화 → 불러오기
+    {
+      const http = require('http'), fs = require('fs');
+      const root = path.resolve(__dirname, '..');
+      const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+      const srv = http.createServer((q, r) => {
+        const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+        if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+        r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
+      }).listen(8123);
+      try {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+        const page = await ctx.newPage();
+        const errors = []; page.on('pageerror', e => errors.push(e.message));
+        await page.goto('http://localhost:8123/');
+        const sw = await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(r => !!r.active), new Promise(r => setTimeout(() => r(false), 5000))]));
+        check(sw, 'service worker active');
+        check(await page.evaluate(() => fetch('manifest.json').then(r => r.json()).then(m => m.name)) === 'GLP-1 농도', 'manifest name');
+        await page.evaluate(s => localStorage.setItem('glp1Sim.v1', JSON.stringify(s)), mockState()); await page.reload();
+        await page.evaluate(() => { navigator.canShare = undefined; });
+        const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#bkExport')]);
+        const file = await dl.path();
+        page.once('dialog', d => d.accept('초기화'));
+        await page.click('#resetAll'); await page.waitForTimeout(200);
+        check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.length) === 0, 'reset clears records');
+        page.once('dialog', d => d.accept());
+        await page.setInputFiles('#bkFile', file); await page.waitForTimeout(300);
+        check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.length) === 9, 'backup restores 9 doses');
+        check(errors.length === 0, 'task10: no page errors ' + errors.join('|'));
+        await ctx.close();
+      } finally { srv.close(); }
+    }
     if (!process.exitCode) console.log('OK');
   } catch (e) { if (!process.exitCode) { console.error(e); process.exitCode = 1; } }
   finally { await browser.close(); }
