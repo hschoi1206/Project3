@@ -87,6 +87,24 @@ async function open(browser, state) {
       check(errors.length === 0, 'task7: no console errors ' + errors.join('|'));
       await ctx.close();
     }
+    // Task 8: 단약·재개 시뮬레이터와 누락 가이드
+    {
+      const st = mockState(); st.drugs.wegovy.doses.push({ date: '2026-12-06', mg: 1 });
+      const { page, ctx, errors } = await open(browser, st);
+      check(await page.inputValue('#simBase') === '1', 'sim base defaults to last dose 1mg');
+      await page.selectOption('#simGap', '1');
+      const rows = await page.locator('#simTable tr[data-mg]').evaluateAll(trs => trs.map(t => [+t.dataset.mg, +t.dataset.rec]));
+      check(rows.length === 3, 'sim table has 3 rows (same / one down / start)');
+      const rec = Object.fromEntries(rows);
+      check(rec[1] < rec[0.5] && rec[0.5] < rec[0.25], `recovery order 1 < 0.5 < 0.25 (${JSON.stringify(rec)})`);
+      check((await page.locator('body').innerText()).includes('라벨 기준이 아닌 참고용 관행입니다. 실제 재개 용량은 반드시 처방의와 상의하세요.'), 'practice-table warning present');
+      await page.click('#guideTable tr[data-gap="5"]');
+      check(await page.inputValue('#simGap') === '5', 'guide row sets gap 5');
+      const checked = await page.locator('#simDoses input:checked').evaluateAll(xs => xs.map(x => +x.value));
+      check(JSON.stringify(checked) === '[0.25]', 'guide 5+ row checks start dose only');
+      check(errors.length === 0, 'task8: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
     if (!process.exitCode) console.log('OK');
   } catch (e) { if (!process.exitCode) { console.error(e); process.exitCode = 1; } }
   finally { await browser.close(); }

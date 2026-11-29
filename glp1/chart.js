@@ -87,7 +87,7 @@
     chart.update('none');
   }
 
-  function series(canvas, { kind, datasets, decor, anchor, showX = true, yWidth = 44 }) {
+  function series(canvas, { kind, datasets, decor, anchor, showX = true, yWidth = 44, labelFn = labelOf }) {
     const h = { kind, datasets, anchor, range: [0, 1] };
     const unit = kind === 'pct' ? '%' : 'kg';
     const fmt = v => (Math.round(v * 100) / 100) + unit;
@@ -101,7 +101,7 @@
         scales: {
           x: {
             type: 'linear', grid: { color: COLORS.grid },
-            ticks: { display: showX, font: { size: 10 }, color: COLORS.text, maxRotation: 0, autoSkip: false, callback: v => labelOf(v) },
+            ticks: { display: showX, font: { size: 10 }, color: COLORS.text, maxRotation: 0, autoSkip: false, callback: v => labelFn(v) },
             afterBuildTicks: ax => {
               const st = h.xStep || 28, out = [];
               for (let v = h.anchor + Math.ceil((ax.min - h.anchor) / st) * st; v <= ax.max + 1e-9; v += st) out.push({ value: v });

@@ -89,6 +89,31 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
       <table><thead><tr><th>#</th><th>날짜</th><th>용량</th><th></th></tr></thead><tbody id="doseList"></tbody></table>
       <div class="hint">표준 일정 채우기는 시작일부터 오늘까지 비어 있는 주만 라벨 증량표 용량으로 채웁니다. 실제로 맞은 대로 날짜·용량을 고치세요.</div>
     </section>
+    <section class="card" id="simCard">
+      <h2>단약·재개 시뮬레이션</h2>
+      <div class="row" style="justify-content:flex-start;margin-bottom:6px">
+        <label>맞던 용량 <select id="simBase"></select></label>
+        <label>건너뛴 횟수 <select id="simGap"><option value="1">1주</option><option value="2">2주</option><option value="3">3주</option><option value="4">4주</option><option value="5">5주 이상</option></select></label>
+      </div>
+      <div class="row" style="justify-content:flex-start;gap:4px 10px;font-size:13px" id="simDoses"></div>
+      <div class="chartbox" style="height:220px;margin-top:6px"><canvas id="simCanvas"></canvas></div>
+      <div class="leg" id="simLeg"></div>
+      <table style="margin-top:6px"><thead><tr><th>재개 용량</th><th>재개 직전</th><th>재개 후 첫 최고</th><th>단약 전 95% 회복</th></tr></thead><tbody id="simTable"></tbody></table>
+      <div class="hint">가정: 맞던 용량으로 정상상태였다가 단약 → 재개 후 4주마다 한 단계씩 올려 원래 용량으로 복귀. % = 최대 용량 정상상태 주평균 기준. 회복은 최근 7일 평균이 단약 직전 7일 평균의 95% 이상이 된 시점(재개일부터).</div>
+    </section>
+
+    <section class="card" id="guideCard">
+      <h2>투약을 놓쳤을 때</h2>
+      <div id="labelGuide" style="font-size:13px"></div>
+      <div class="warn">⚠️ 라벨 기준이 아닌 참고용 관행입니다. 실제 재개 용량은 반드시 처방의와 상의하세요.</div>
+      <table id="guideTable"><thead><tr><th>공백</th><th>재개 방식 (실무 참고)</th></tr></thead><tbody>
+        <tr data-gap="1"><td>1주</td><td>현재 용량 그대로</td></tr>
+        <tr data-gap="2"><td>2주</td><td>현재 용량 가능. 위장관 증상이 걱정되면 한 단계 아래</td></tr>
+        <tr data-gap="3"><td>3–4주</td><td>한 단계 아래에서 재개 후 4주 단위로 재증량 고려</td></tr>
+        <tr data-gap="5"><td>5주 이상</td><td id="guideStart"></td></tr>
+      </tbody></table>
+      <div class="hint">행을 누르면 위 시뮬레이션에 그 조건이 채워집니다.</div>
+    </section>
   </div>
 
   <div class="disc">추정 모델이며 실측 농도·의학적 조언이 아님. 용량 결정은 처방의와 상의.</div>
@@ -246,6 +271,63 @@ $('doseList').addEventListener('click', e => {
   if (e.target.dataset.act !== 'del') return;
   const tr = e.target.closest('tr.dose');
   if (confirm(`${tr.dataset.date} 기록을 삭제할까요?`)) tryCommit(() => IO.removeDose(state, state.drug, tr.dataset.date));
+});
+
+/* ===== 단약·재개 시뮬레이션 ===== */
+const SIM_COLORS = ['#2f6fdb', '#e0703a', '#7b4fd6', '#1c9c7a', '#c2417a', '#8a6d1f'];
+const LABEL_GUIDE = {
+  wegovy: ['<b>미국 라벨</b>: 다음 예정일까지 48시간 넘게 남았으면 가능한 빨리 투여, 48시간 미만이면 건너뛰고 다음 예정일에 투여.',
+    '<b>미국 라벨</b>: 2주 넘게 연속으로 놓쳤으면 예정대로 재개하거나, 필요하면 증량 일정을 처음부터 다시 시작.',
+    '<b>유럽 라벨</b>: 여러 번 놓친 경우 재시작 용량을 낮추는 것을 고려.'],
+  mounjaro: ['<b>미국 라벨</b>: 놓친 날부터 4일(96시간) 이내면 가능한 빨리 투여, 4일이 지났으면 건너뛰고 다음 예정일에 투여.',
+    '<b>유럽 라벨</b>: 여러 번 놓친 경우 재시작 용량을 낮추는 것을 고려.'],
+};
+const sim = { drug: null, base: null, gap: 1, checked: null };
+let simChart, simLink;
+const stepDown = (steps, mg) => steps[Math.max(0, steps.indexOf(mg) - 1)];
+function simDefaults(steps, base) { return [...new Set([base, stepDown(steps, base), steps[0]])]; }
+function renderSim(m) {
+  const { drug, D } = m, steps = D.steps;
+  if (sim.drug !== drug) Object.assign(sim, { drug, base: m.lastMg, checked: null });
+  if (!steps.includes(sim.base)) sim.base = m.lastMg;
+  if (!sim.checked) sim.checked = simDefaults(steps, sim.base);
+  $('simBase').innerHTML = steps.map(s => `<option value="${s}"${s === sim.base ? ' selected' : ''}>${s}mg</option>`).join('');
+  $('simGap').value = String(sim.gap);
+  const opts = steps.filter(s => s <= sim.base);
+  $('simDoses').innerHTML = '재개 용량: ' + opts.map(s => `<label><input type="checkbox" value="${s}"${sim.checked.includes(s) ? ' checked' : ''}> ${s}mg</label>`).join('');
+  const maxMg = steps.at(-1), list = opts.filter(s => sim.checked.includes(s)).reverse();
+  const runs = list.map(mg => ({ mg, s: C.simulateResume(drug, { baseMg: sim.base, gapWeeks: sim.gap, resumeMg: mg }) }));
+  const resumeDay = 7 * (sim.gap + 1), lo = -14, hi = resumeDay + 84;
+  const ctrl = C.controlDoses(drug, sim.base);
+  const ds = [{ data: curve(drug, ctrl, lo, hi, maxMg), color: '#b5bcc6', dash: [5, 4], width: 1.4 }];
+  runs.forEach((r, i) => ds.push({ data: curve(drug, r.s.doses, lo, hi, maxMg), color: SIM_COLORS[i % SIM_COLORS.length], width: 2 }));
+  const decor = { today: resumeDay, doseMarks: [0], missMarks: Array.from({ length: sim.gap }, (_, k) => 7 * (k + 1)) };
+  const lab = v => (v === 0 ? '단약' : v === resumeDay ? '재개' : `${v > 0 ? '+' : ''}${Math.round(v / 7)}주`);
+  if (!simChart) {
+    simChart = G1Chart.series($('simCanvas'), { kind: 'pct', datasets: ds, decor, anchor: 0, labelFn: lab });
+    charts.sim = simChart.chart;
+    simLink = G1Chart.link([simChart], { fullMin: lo, fullMax: hi });
+  } else { simChart.update(ds, decor, 0); simLink.setFull(lo, hi, false); }
+  $('simLeg').innerHTML = `<span><i style="border-color:#b5bcc6;border-top-style:dashed"></i>단약 안 함 (${sim.base}mg 계속)</span>` +
+    runs.map((r, i) => `<span><i style="border-color:${SIM_COLORS[i % SIM_COLORS.length]}"></i>${r.mg}mg 재개</span>`).join('') + '<span>빨간 점선 = 재개일</span>';
+  $('simTable').innerHTML = runs.map((r, i) => {
+    const st = C.resumeStats(drug, r.s);
+    return `<tr data-mg="${r.mg}" data-rec="${st.recoveryWeeks ?? 999}"><td><span style="color:${SIM_COLORS[i % SIM_COLORS.length]}">●</span> ${r.mg}mg</td><td>${p1(st.troughPct)}%</td><td>${p1(st.firstPeakPct)}%</td><td>${st.recoveryWeeks == null ? '16주 내 미회복' : st.recoveryWeeks + '주'}</td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="empty">재개 용량을 하나 이상 고르세요.</td></tr>';
+  $('labelGuide').innerHTML = '<ul style="margin:0 0 4px;padding-left:18px">' + LABEL_GUIDE[drug].map(t => `<li>${t}</li>`).join('') + '</ul>';
+  $('guideStart').textContent = `시작 용량(${steps[0]}mg)부터 재증량`;
+}
+renderers.push(renderSim);
+$('simBase').addEventListener('change', () => { sim.base = +$('simBase').value; sim.checked = null; render(); });
+$('simGap').addEventListener('change', () => { sim.gap = +$('simGap').value; render(); });
+$('simDoses').addEventListener('change', () => { sim.checked = [...$('simDoses').querySelectorAll('input:checked')].map(x => +x.value); render(); });
+$('guideTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-gap]'); if (!tr) return;
+  const steps = C.DRUGS[state.drug].steps, b = sim.base, g = +tr.dataset.gap;
+  sim.gap = g;
+  sim.checked = g === 1 ? [b] : g === 2 ? [b, stepDown(steps, b)] : g === 3 ? [stepDown(steps, b)] : [steps[0]];
+  render();
+  $('simCard').scrollIntoView({ behavior: 'smooth' });
 });
 
 $('drugSeg').addEventListener('click', e => { const d = e.target.dataset.d; if (d && d !== state.drug) commit({ ...state, drug: d }); });
