@@ -120,8 +120,68 @@
   }
   const saveState = (storage, state) => storage.setItem(KEY, JSON.stringify(state));
 
+  /* ===== 기록 조작 (모두 새 상태 반환) ===== */
+  const clone = s => JSON.parse(JSON.stringify(s));
+  const sortDoses = a => a.sort((x, y) => x.date.localeCompare(y.date));
+  function setPlan(state, drug, { start, weekday }) {
+    const s = clone(state);
+    s.drugs[drug].start = validIso(start) ? start : null;
+    s.drugs[drug].weekday = Number.isInteger(weekday) && weekday >= 0 && weekday <= 6 ? weekday : null;
+    return s;
+  }
+  function upsertDose(state, drug, { date, mg }, oldDate) {
+    if (!validIso(date)) throw new Error('날짜가 올바르지 않습니다');
+    if (!C.DRUGS[drug].steps.includes(mg)) throw new Error('라벨에 없는 용량입니다');
+    const s = clone(state), p = s.drugs[drug];
+    p.doses = p.doses.filter(d => d.date !== date && d.date !== oldDate);
+    p.doses.push({ date, mg });
+    sortDoses(p.doses);
+    return s;
+  }
+  function removeDose(state, drug, date) {
+    const s = clone(state);
+    s.drugs[drug].doses = s.drugs[drug].doses.filter(d => d.date !== date);
+    return s;
+  }
+  // 시작일 이후 첫 투약 요일부터 오늘까지 매주, 회차 번호에 맞는 표준 용량. 이미 있는 날짜는 유지
+  function fillStandard(state, drug, todayIso) {
+    const s = clone(state), p = s.drugs[drug];
+    if (!p.start) return s;
+    let d = C.dn(p.start);
+    if (p.weekday != null) while (new Date(d * 86400000).getUTCDay() !== p.weekday) d++;
+    const have = new Set(p.doses.map(x => x.date));
+    for (let i = 0; d <= C.dn(todayIso); i++, d += 7) {
+      const iso = C.isoOf(d);
+      if (!have.has(iso)) p.doses.push({ date: iso, mg: C.stdMgAt(drug, i) });
+    }
+    sortDoses(p.doses);
+    return s;
+  }
+  function toggleToday(state, drug, todayIso) {
+    const p = state.drugs[drug];
+    if (p.doses.some(d => d.date === todayIso)) return removeDose(state, drug, todayIso);
+    const mg = p.doses.length ? p.doses.at(-1).mg : C.DRUGS[drug].steps[0];
+    return upsertDose(state, drug, { date: todayIso, mg });
+  }
+  function upsertWeight(state, { date, weight, memo }) {
+    if (!validIso(date)) throw new Error('날짜가 올바르지 않습니다');
+    const s = clone(state), cur = s.weights.find(w => w.date === date);
+    const rec = { date, weight: weight ?? null, waist: cur ? cur.waist : null, memo: memo || '' };
+    s.weights = s.weights.filter(w => w.date !== date);
+    if (rec.weight != null || rec.waist != null || rec.memo) s.weights.push(rec);
+    s.weights.sort((a, b) => a.date.localeCompare(b.date));
+    return s;
+  }
+  function removeWeight(state, date) {
+    const s = clone(state);
+    s.weights = s.weights.filter(w => w.date !== date);
+    return s;
+  }
+  const dosesAsDays = plan => plan.doses.map(d => ({ day: C.dn(d.date), mg: d.mg }));
+
   const G1IO = { KEY, emptyState, DOSE_TAG, doseTag, stripDoseTag, parseP1Csv, importWeights, exportP1Csv,
-    normalizeState, toBackup, fromBackup, loadState, saveState };
+    normalizeState, toBackup, fromBackup, loadState, saveState,
+    setPlan, upsertDose, removeDose, fillStandard, toggleToday, upsertWeight, removeWeight, dosesAsDays };
   root.G1IO = G1IO;
   if (typeof module !== 'undefined' && module.exports) module.exports = G1IO;
 })(typeof self !== 'undefined' ? self : globalThis);
