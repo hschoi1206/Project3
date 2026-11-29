@@ -82,8 +82,63 @@
     return d;
   }
 
+  /* ===== 단약·재개 시뮬레이션 =====
+   * 기준 용량으로 정상상태(70주) → day 0 마지막 투약 → gapWeeks회 누락 → resumeDay 재개.
+   * 재개 용량으로 4주, 이후 4주마다 한 단계씩 올려 기준 용량 도달 후 유지. */
+  const SIM_WEEKS_AFTER = 16;
+  function simulateResume(drug, { baseMg, gapWeeks, resumeMg }) {
+    const st = stepsOf(drug), doses = [];
+    for (let d = -70 * 7; d <= 0; d += 7) doses.push({ day: d, mg: baseMg });
+    const resumeDay = 7 * (gapWeeks + 1);
+    const baseIdx = st.indexOf(baseMg);
+    let idx = st.indexOf(resumeMg);
+    for (let w = 0, d = resumeDay; d <= resumeDay + 7 * SIM_WEEKS_AFTER; w++, d += 7) {
+      if (w > 0 && w % 4 === 0 && idx < baseIdx) idx++;
+      doses.push({ day: d, mg: st[idx] });
+    }
+    return { doses, lastDay: 0, resumeDay, baseline: weekAvg(drug, doses, 0.001) };
+  }
+  function controlDoses(drug, baseMg) {
+    const out = [];
+    for (let d = -70 * 7; d <= 7 * (6 + SIM_WEEKS_AFTER); d += 7) out.push({ day: d, mg: baseMg });
+    return out;
+  }
+  function resumeStats(drug, sim) {
+    const maxMg = stepsOf(drug).at(-1), { doses, resumeDay, baseline } = sim;
+    const troughPct = pct(drug, concAt(drug, doses, resumeDay), maxMg);
+    let peak = 0;
+    for (let t = resumeDay + 0.05; t <= resumeDay + 7; t += 0.05) peak = Math.max(peak, concAt(drug, doses, t));
+    let recoveryWeeks = null;
+    for (let t = resumeDay + 0.25; t <= resumeDay + 7 * SIM_WEEKS_AFTER; t += 0.25) {
+      if (weekAvg(drug, doses, t) >= 0.95 * baseline) { recoveryWeeks = Math.round((t - resumeDay) / 7 * 10) / 10; break; }
+    }
+    return { troughPct, firstPeakPct: pct(drug, peak, maxMg), recoveryWeeks };
+  }
+
+  /* ===== 눈금 ===== */
+  const PCT_STEPS = [1, 2.5, 5, 10, 20], PCT_MINOR = { 1: 0.2, 2.5: 0.5, 5: 1, 10: 2, 20: 5 };
+  const KG_STEPS = [0.1, 0.2, 0.5, 1, 2, 5], KG_MINOR = { 0.1: 0.02, 0.2: 0.05, 0.5: 0.1, 1: 0.2, 2: 0.5, 5: 1 };
+  const EPS = 1e-9;
+  // (hi−lo)/간격이 8 이하가 되는 가장 작은 간격 (spec 예시 12–31% → 2.5%)
+  function niceTicks(lo, hi, steps, minorMap) {
+    let step = steps.at(-1);
+    for (const s of steps) if (Math.ceil((hi - lo) / s - EPS) <= 8) { step = s; break; }
+    const r = v => Math.round(v * 1e6) / 1e6;
+    return { min: r(Math.floor(lo / step + EPS) * step), max: r(Math.ceil(hi / step - EPS) * step), step, minor: minorMap[step] };
+  }
+  function fitRange(values, padRatio = 0.05) {
+    const v = values.filter(Number.isFinite);
+    if (!v.length) return [0, 1];
+    const lo = Math.min(...v), hi = Math.max(...v);
+    if (hi - lo < EPS) return [lo - 1, hi + 1];
+    const p = (hi - lo) * padRatio;
+    return [lo - p, hi + p];
+  }
+  const dayTicks = span => (span > 84 ? { step: 28, minor: 7 } : span > 14 ? { step: 7, minor: 1 } : { step: 1, minor: null });
+
   const G1Core = { DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct,
-    stdMgAt, standardDoses, positionOnStandard, missedSlots, nextDoseDay };
+    stdMgAt, standardDoses, positionOnStandard, missedSlots, nextDoseDay,
+    simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;
   if (typeof module !== 'undefined' && module.exports) module.exports = G1Core;
 })(typeof self !== 'undefined' ? self : globalThis);
