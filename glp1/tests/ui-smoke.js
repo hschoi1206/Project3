@@ -125,7 +125,12 @@ async function open(browser, state) {
       await page.waitForTimeout(300);
       check((await page.locator('#toast').innerText()).includes('투약 전 기록 1건 제외'), 'import toast reports excluded pre-start row');
       check(await page.locator('#viewSeg').isVisible(), 'view toggle shown once weights exist');
-      check(await page.evaluate(() => window.__g1.charts.conc.options.scales.w.display) === true, 'overlay (default): weight on right axis of drug chart');
+      check(await page.locator('#weightWrap').isVisible() && await page.evaluate(() => window.__g1.charts.conc.options.scales.w.display) === false, 'split is the default view');
+      await page.click('#viewSeg button[data-v="overlay"]');
+      const ov = await page.evaluate(() => { const ds = window.__g1.charts.conc.data.datasets; return { w: ds.filter(d => d.yAxisID === 'w').map(d => d.showLine), stepped: ds.some(d => d.stepped) }; });
+      check(JSON.stringify(ov.w) === '[true]', 'overlay: weight shows 7-day average line only (no daily points)');
+      check(ov.stepped, 'overlay: steady-level step line present');
+      check(await page.evaluate(() => { const d = window.__g1.charts.conc.data.datasets[1].data; let flips = 0; for (let i = 2; i < d.length; i++) if ((d[i].y - d[i-1].y) * (d[i-1].y - d[i-2].y) < -1e-12) flips++; return flips; }) < 6, 'overlay: drug curve is 7-day averaged (no weekly saw-tooth)');
       check(!(await page.locator('#weightWrap').isVisible()), 'overlay: separate weight chart hidden');
       await tab(page, 'log'); await page.click('#logSeg button[data-l="weight"]');
       await page.fill('#wDate', '2026-11-29'); await page.fill('#wValue', '88.4'); await page.click('#wSave');

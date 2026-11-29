@@ -164,7 +164,17 @@
     return out;
   }
 
-  const G1Core = { weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
+  // 그 용량을 계속 맞으면 결국 머물게 될 주평균 잔존량(mg)
+  const steadyLevel = (drug, mg) => toMg(drug, ssAvg(drug, mg));
+  // 투약 이력의 "유지 시 도달 수준" 계단: 용량이 바뀌는 날마다 한 칸, until까지 유지
+  function steadySteps(drug, doses, until) {
+    const s = [...doses].sort((a, b) => a.day - b.day), out = [];
+    for (const d of s) if (!out.length || out.at(-1).mg !== d.mg) out.push({ x: d.day, y: steadyLevel(drug, d.mg), mg: d.mg });
+    if (out.length) out.push({ x: until, y: out.at(-1).y, mg: out.at(-1).mg });
+    return out.map(({ x, y }) => ({ x, y }));
+  }
+
+  const G1Core = { steadyLevel, steadySteps, weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
     stdMgAt, standardDoses, positionOnStandard, firstDoseDay, missedSlots, nextDoseDay,
     simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;
