@@ -81,7 +81,7 @@
     return list.map(s => ({
       data: s.data, borderColor: s.color, backgroundColor: s.color, borderWidth: s.width || 2, borderDash: s.dash || [],
       showLine: s.line !== false, pointRadius: s.points ? (s.pointRadius || 2) : 0, pointBackgroundColor: s.pointColor || s.color,
-      spanGaps: false, tension: 0, yAxisID: s.axis === 'w' ? 'w' : 'y', stepped: s.stepped ? 'before' : false,
+      spanGaps: false, tension: 0, yAxisID: s.axis === 'w' ? 'w' : 'y',
     }));
   }
 

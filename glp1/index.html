@@ -194,7 +194,7 @@ nav button.on svg{stroke:var(--blue)}
 <script>
 'use strict';
 const C = G1Core, IO = G1IO;
-const APP_VERSION = '1.0.4';
+const APP_VERSION = '1.0.5';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
@@ -270,18 +270,17 @@ function renderConc(m) {
   const hasW = state.weights.some(w => w.weight != null), v = hasW ? view : 'split';
   const wds = weightDatasets(), wdecor = { today: tNow, doseMarks: doses.map(d => d.day) };
   if (v === 'overlay') {
-    // 겹쳐 보기: 약물량은 7일 평균(톱니 없이) + 그 용량 유지 시 도달 수준(계단), 체중은 7일 평균선만
+    // 겹쳐 보기: 약물량은 7일 평균(톱니 없이), 체중은 7일 평균선만
     ds.length = 0;
     ds.push({ data: avgCurve(drug, std, startDay, end), color: '#7d8d96', dash: [5, 4], width: 1.6 });
     if (doses.length) {
       ds.push({ data: avgCurve(drug, doses, startDay, tNow), color: '#7aa7ff', width: 2.4 });
       ds.push({ data: avgCurve(drug, fut, tNow, end), color: '#7aa7ff', dash: [2, 3], width: 1.8 });
-      ds.push({ data: C.steadySteps(drug, fut, end), color: 'rgba(122,167,255,.55)', width: 1.2, stepped: true });
     }
     ds.push({ ...wds[1], axis: 'w', width: 2.4 });
   }
   $('concLeg').innerHTML = (v === 'overlay'
-    ? ['<i style="border-color:var(--blue)"></i>내 잔존량 7일 평균', '<i style="border-color:rgba(122,167,255,.55);border-top-width:1.5px"></i>그 용량 유지 시 도달 수준',
+    ? ['<i style="border-color:var(--blue)"></i>내 잔존량 7일 평균',
        '<i style="border-color:#7d8d96;border-top-style:dashed"></i>표준 증량 (7일 평균)', '<i style="border-color:var(--blue);border-top-style:dotted"></i>현재 용량 유지 시',
        '<i style="border-color:var(--orange)"></i>체중 7일 평균 (오른쪽 축)']
     : ['<i style="border-color:var(--blue)"></i>내 추정 잔존량', '<i style="border-color:#7d8d96;border-top-style:dashed"></i>표준 증량 기준',
@@ -540,10 +539,10 @@ $('resetAll').addEventListener('click', () => {
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNativeApp()) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ===== 홈 차트 보기 방식: 겹쳐 보기 / 나눠 보기 / 관계도 ===== */
-let view = localStorage.getItem('glp1Sim.view') || 'split';
+let view = 'split';   // 앱을 열 때마다 나눠 보기로 시작 (선택은 저장하지 않음)
 $('viewSeg').addEventListener('click', e => {
   const v = e.target.dataset.v; if (!v || v === view) return;
-  view = v; localStorage.setItem('glp1Sim.view', v); render();
+  view = v; render();
   for (const c of Object.values(charts)) c.resize();
 });
 let relChart;
