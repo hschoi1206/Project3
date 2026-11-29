@@ -153,7 +153,18 @@
   }
   const dayTicks = span => (span > 84 ? { step: 28, minor: 7 } : span > 14 ? { step: 7, minor: 1 } : { step: 1, minor: null });
 
-  const G1Core = { DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
+  // 관계도용 주별 점: 시작일부터 완료된 주마다 (그 주 평균 잔존량 mg, 그 주 평균 체중). 체중 없는 주는 제외
+  function weeklyRelation(drug, doses, weights, startDay, today) {
+    const out = [];
+    for (let w = 1, t = startDay + 7; t <= today; w++, t += 7) {
+      const ws = weights.filter(p => p.day >= t - 7 && p.day < t && p.weight != null);
+      if (!ws.length) continue;
+      out.push({ week: w, day: t, mg: toMg(drug, weekAvg(drug, doses, t)), kg: Math.round(ws.reduce((a, b) => a + b.weight, 0) / ws.length * 100) / 100 });
+    }
+    return out;
+  }
+
+  const G1Core = { weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
     stdMgAt, standardDoses, positionOnStandard, firstDoseDay, missedSlots, nextDoseDay,
     simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;

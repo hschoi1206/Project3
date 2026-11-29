@@ -19,9 +19,9 @@ const mockState = () => {
 const tab = (page, t) => page.click(`#tabs button[data-tab="${t}"]`);
 function check(cond, msg) { if (!cond) { console.error('FAIL:', msg); process.exitCode = 1; throw new Error(msg); } console.log('ok -', msg); }
 
-async function pinch(page, sel, from, to) {
+async function pinch(page, sel, from, to, fx = 0.5) {
   const box = await page.locator(sel).boundingBox();
-  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const cx = box.x + box.width * fx, cy = box.y + box.height / 2;
   const cdp = await page.context().newCDPSession(page);
   const pts = d => [{ x: cx - d / 2, y: cy, id: 1 }, { x: cx + d / 2, y: cy, id: 2 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(from) });
@@ -51,6 +51,7 @@ async function open(browser, state) {
       const { page, ctx, errors } = await open(browser, null);
       check(errors.length === 0, 'empty state: no console errors ' + errors.join('|'));
       check((await page.locator('#kpiMine').innerText()).trim() === '-', 'empty state: KPI shows -');
+      check(!(await page.locator('#viewSeg').isVisible()), 'empty state: view toggle hidden');
       await ctx.close();
     }
     // 목업 시나리오
@@ -66,7 +67,8 @@ async function open(browser, state) {
     check(months === 3 && opened === 1, `dose list folded by month (${months} months, ${opened} open)`);
     await tab(page, 'home');
     const before = await page.evaluate(() => ({ y: window.__g1.charts.conc.options.scales.y.ticks.stepSize, span: window.__g1.charts.conc.scales.x.max - window.__g1.charts.conc.scales.x.min }));
-    await pinch(page, '#concCanvas', 60, 340);
+    await pinch(page, '#concCanvas', 40, 120, 0.3);
+    await pinch(page, '#concCanvas', 40, 120, 0.3);
     const after = await page.evaluate(() => ({ y: window.__g1.charts.conc.options.scales.y.ticks.stepSize, span: window.__g1.charts.conc.scales.x.max - window.__g1.charts.conc.scales.x.min }));
     check(after.span < before.span, `pinch zooms x (${before.span.toFixed(1)} → ${after.span.toFixed(1)})`);
     check(after.y < before.y, `y major step refines (${before.y} → ${after.y})`);
@@ -122,7 +124,9 @@ async function open(browser, state) {
       await page.setInputFiles('#weightFile', { name: 'weight.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
       await page.waitForTimeout(300);
       check((await page.locator('#toast').innerText()).includes('투약 전 기록 1건 제외'), 'import toast reports excluded pre-start row');
-      check(await page.locator('#weightWrap').isVisible(), 'weight chart visible after import');
+      check(await page.locator('#viewSeg').isVisible(), 'view toggle shown once weights exist');
+      check(await page.evaluate(() => window.__g1.charts.conc.options.scales.w.display) === true, 'overlay (default): weight on right axis of drug chart');
+      check(!(await page.locator('#weightWrap').isVisible()), 'overlay: separate weight chart hidden');
       await tab(page, 'log'); await page.click('#logSeg button[data-l="weight"]');
       await page.fill('#wDate', '2026-11-29'); await page.fill('#wValue', '88.4'); await page.click('#wSave');
       check(await page.locator('#weightList tr[data-date]').count() === 3, 'manual weight entry added (3 rows)');
@@ -133,6 +137,15 @@ async function open(browser, state) {
       const text = require('fs').readFileSync(await dl.path(), 'utf8');
       check(text.startsWith('\uFEFFdate,weight_kg,waist_cm,memo') && text.includes('"아침, 공복"') && text.includes('💉위고비 0.5mg'), 'export is Project1 CSV with dose tags');
       await tab(page, 'home');
+      await page.click('#viewSeg button[data-v="rel"]');
+      check(await page.locator('#relCanvas').isVisible() && !(await page.locator('#concCanvas').isVisible()), 'relation view replaces time chart');
+      check(await page.evaluate(() => window.__g1.charts.rel.data.datasets[0].data.length) >= 1, 'relation chart has weekly points');
+      check(!(await page.locator('#concLeg').isVisible()), 'relation view hides time-chart legend');
+      check(await page.evaluate(() => window.__g1.charts.rel.$plateau) === null, 'no maintenance marker while still escalating');
+      await page.click('#viewSeg button[data-v="split"]');
+      check(await page.locator('#weightWrap').isVisible() && await page.evaluate(() => window.__g1.charts.conc.options.scales.w.display) === false, 'split view: separate weight chart, no right axis');
+      const hs = await page.evaluate(() => [document.getElementById('concCanvas').clientHeight, document.getElementById('weightCanvas').clientHeight]);
+      check(hs[0] === hs[1], `split view charts have equal height (${hs})`);
       await pinch(page, '#concCanvas', 60, 300);
       const xs = await page.evaluate(() => [window.__g1.charts.conc.scales.x.min, window.__g1.charts.weight.scales.x.min, window.__g1.charts.conc.scales.x.max, window.__g1.charts.weight.scales.x.max]);
       check(Math.abs(xs[0] - xs[1]) < 1e-6 && Math.abs(xs[2] - xs[3]) < 1e-6, 'conc and weight x ranges linked');
@@ -196,6 +209,9 @@ async function open(browser, state) {
       const ms = await page.evaluate(() => { const t = performance.now(); for (let i = 0; i < 3; i++) window.__g1.render(); return (performance.now() - t) / 3; });
       check(ms < 400, `2-year history render ${ms.toFixed(0)}ms < 400ms`);
       check(!(await page.locator('#kpiPos').innerText()).includes('최대 용량 이상'), 'long-term label user is not shown as beyond max');
+      await page.click('#viewSeg button[data-v="rel"]');
+      const pl = await page.evaluate(() => window.__g1.charts.rel.$plateau);
+      check(pl && Math.abs(pl.mg - 3.08) < 0.1, `maintenance marker at ≈3.08mg on 2.4mg maintenance (${pl && pl.mg.toFixed(2)})`);
       check(errors.length === 0, 'long history: no console errors ' + errors.join('|'));
       await ctx.close();
     }

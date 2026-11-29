@@ -13,6 +13,7 @@
 <style>
 :root{--bg:#152027;--card:#1c2a32;--raise:#243641;--ink:#e6edef;--sub:#8fa3ac;--line:#2f424e;--blue:#7aa7ff;--orange:#f0a36a;--red:#ff8f80;--warn:rgba(240,199,74,.12);--warnline:#8a7430;--nav:62px;color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",Roboto,sans-serif;font-size:14px;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
 .wrap{max-width:560px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 12px 16px}
@@ -34,7 +35,6 @@ h2{font-size:15px;margin:0 0 8px}
 .leg{font-size:11px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px}
 .leg i{display:inline-block;width:16px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:4px}
 .chartbox{position:relative;height:250px}
-#weightWrap .chartbox{height:150px}
 .disc{font-size:11px;color:#6f838c;text-align:center;margin:8px 0 4px}
 .ver{font-size:10.5px;color:#5d707a;text-align:center}
 .empty{font-size:12.5px;color:var(--sub);padding:6px 2px}
@@ -78,18 +78,22 @@ nav button.on svg{stroke:var(--blue)}
       <div><b id="kpiNext">-</b><span>다음 투약 예정일</span></div>
     </div>
     <section class="card">
-      <h2>몸속 약물 잔존량 (추정)</h2>
+      <div class="row"><h2>몸속 약물 잔존량 (추정)</h2>
+        <div class="seg" id="viewSeg" hidden><button data-v="overlay">겹쳐 보기</button><button data-v="split">나눠 보기</button><button data-v="rel">관계도</button></div></div>
       <div class="hint" id="unitHint"></div>
-      <div class="chartbox"><canvas id="concCanvas"></canvas></div>
+      <div class="chartbox" id="concWrap"><canvas id="concCanvas"></canvas></div>
       <div id="weightWrap" hidden><div class="chartbox"><canvas id="weightCanvas"></canvas></div></div>
-      <div class="leg">
+      <div id="relWrap" hidden>
+        <div class="chartbox" style="height:300px"><canvas id="relCanvas"></canvas></div>
+        <div class="hint">점 하나 = 1주 (가로: 그 주 평균 약물 잔존량, 세로: 그 주 평균 체중). 연한 점 = 초반, 진한 점 = 최근. 유지 단계에서 점이 한 곳에 모이는 자리가 "이 양에서 유지되는 체중"입니다. 같은 양에서도 체중은 몇 달에 걸쳐 내려가다 평평해지므로 기록이 쌓일수록 의미가 커집니다.</div>
+      </div>
+      <div class="leg" id="concLeg">
         <span><i style="border-color:var(--blue)"></i>내 추정 잔존량</span>
         <span><i style="border-color:#7d8d96;border-top-style:dashed"></i>표준 증량 기준</span>
         <span><i style="border-color:var(--blue);border-top-style:dotted"></i>현재 용량 유지 시</span>
-        <span id="legWeight" hidden><i style="border-color:var(--orange)"></i>체중 7일 평균</span>
+        <span id="legWeight" hidden><i style="border-color:var(--orange)"></i>체중 7일 평균<b id="legWeightAxis" style="font-weight:400"> (오른쪽 축)</b></span>
         <span>▼ 투약 · ✕ 누락</span>
       </div>
-      <div class="hint">두 손가락으로 좌우 확대·축소, 한 손가락으로 이동, 두 번 탭하면 전체 보기</div>
     </section>
   </div>
 
@@ -191,7 +195,7 @@ nav button.on svg{stroke:var(--blue)}
 <script>
 'use strict';
 const C = G1Core, IO = G1IO;
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
@@ -216,7 +220,7 @@ function model() {
   const doses = IO.dosesAsDays(plan), tNow = nowDay(), today = C.dn(todayIso());
   const startDay = plan.start ? C.firstDoseDay(plan.start, plan.weekday) : doses.length ? doses[0].day : today;
   const n = D.steps.length;
-  const end = Math.max(today + 56, startDay + n * 28);
+  const end = Math.max(today + 84, startDay + (n - 1) * 28 + 56);   // 오늘+12주, 또는 최대 용량 도달 후 일정해질 때(+8주)까지
   const std = C.standardDoses(drug, startDay, end);
   const lastMg = doses.length ? doses.at(-1).mg : D.steps[0];
   const next = C.nextDoseDay(doses, today);
@@ -258,10 +262,17 @@ function renderConc(m) {
     return { i, from, to, label: mg + 'mg', current: today >= from && today < to };
   });
   const decor = { bands, today: tNow, todayLabel: true, doseMarks: doses.map(d => d.day), missMarks: C.missedSlots(doses) };
+  const hasW = state.weights.some(w => w.weight != null), v = hasW ? view : 'overlay';
   const wds = weightDatasets(), wdecor = { today: tNow, doseMarks: doses.map(d => d.day) };
-  $('weightWrap').hidden = $('legWeight').hidden = !state.weights.length;
+  if (v === 'overlay' && hasW) ds.push(...wds.map(d => ({ ...d, axis: 'w' })));
+  $('viewSeg').hidden = !hasW;
+  for (const b of $('viewSeg').children) b.classList.toggle('on', b.dataset.v === v);
+  $('concWrap').hidden = $('concLeg').hidden = v === 'rel';
+  $('weightWrap').hidden = v !== 'split';
+  $('relWrap').hidden = v !== 'rel';
+  $('legWeight').hidden = !hasW; $('legWeightAxis').hidden = v !== 'overlay';
   if (!conc) {
-    conc = G1Chart.series($('concCanvas'), { kind: 'mg', datasets: ds, decor, anchor: startDay });
+    conc = G1Chart.series($('concCanvas'), { kind: 'mg', datasets: ds, decor, anchor: startDay, topLabels: true });
     wchart = G1Chart.series($('weightCanvas'), { kind: 'kg', datasets: wds, decor: wdecor, anchor: startDay });
     charts.conc = conc.chart; charts.weight = wchart.chart;
     linker = G1Chart.link([conc, wchart], { fullMin: startDay, fullMax: end });
@@ -506,6 +517,53 @@ $('resetAll').addEventListener('click', () => {
   commit(IO.emptyState()); toast('모든 기록을 지웠습니다');
 });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNativeApp()) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ===== 홈 차트 보기 방식: 겹쳐 보기 / 나눠 보기 / 관계도 ===== */
+let view = localStorage.getItem('glp1Sim.view') || 'overlay';
+$('viewSeg').addEventListener('click', e => {
+  const v = e.target.dataset.v; if (!v || v === view) return;
+  view = v; localStorage.setItem('glp1Sim.view', v); render();
+  for (const c of Object.values(charts)) c.resize();
+});
+let relChart;
+const relPlateau = {
+  id: 'relPlateau',
+  afterDatasetsDraw(c) {
+    const p = c.$plateau; if (!p) return;
+    const { ctx, scales: { x, y } } = c, px = x.getPixelForValue(p.mg), py = y.getPixelForValue(p.kg);
+    ctx.save(); ctx.strokeStyle = '#e6edef'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px, py, 13, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#e6edef'; ctx.font = '11px sans-serif'; ctx.textAlign = px > c.chartArea.left + 150 ? 'right' : 'left';
+    ctx.fillText(`최근 8주: ${p.mg.toFixed(2)}mg · ${p.kg.toFixed(1)}kg`, px + (ctx.textAlign === 'right' ? -17 : 17), py - 15);
+    ctx.restore();
+  },
+};
+function renderRelation(m) {
+  if ($('relWrap').hidden) return;
+  const wpts = state.weights.filter(w => w.weight != null).map(w => ({ day: C.dn(w.date), weight: w.weight }));
+  const pts = C.weeklyRelation(m.drug, m.doses, wpts, m.startDay, m.tNow);
+  const n = pts.length, col = i => `rgba(240,163,106,${(0.2 + 0.8 * (n > 1 ? i / (n - 1) : 1)).toFixed(2)})`;
+  const data = pts.map(p => ({ x: p.mg, y: p.kg }));
+  const xs = C.niceTicks(0, Math.max(0.1, ...pts.map(p => p.mg)) * 1.08, C.MG_STEPS, C.MG_MINOR);
+  const [ylo, yhi] = C.fitRange(pts.map(p => p.kg).concat(n ? [] : [60, 80])), ys = C.niceTicks(ylo, yhi, C.KG_STEPS, C.KG_MINOR);
+  // 최근 8주 표시는 유지 단계(최근 8주 약물량 변동이 평균의 10% 이내)일 때만
+  const last = pts.slice(-8), lm = last.map(p => p.mg), mgAvg = lm.reduce((a, b) => a + b, 0) / 8;
+  const plateau = n >= 8 && Math.max(...lm) - Math.min(...lm) <= 0.1 * mgAvg ? { mg: mgAvg, kg: last.reduce((a, b) => a + b.kg, 0) / 8 } : null;
+  const dec = st => (String(st).split('.')[1] || '').length;
+  const opts = {
+    responsive: true, maintainAspectRatio: false, animation: false, parsing: false, events: [],
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    scales: {
+      x: { type: 'linear', min: 0, max: xs.max, grid: { color: '#2f424e' }, ticks: { stepSize: xs.step, color: '#8fa3ac', font: { size: 10 }, callback: v => v.toFixed(dec(xs.step)) + 'mg' },
+        title: { display: true, text: '그 주 평균 약물 잔존량', color: '#8fa3ac', font: { size: 10 } } },
+      y: { min: ys.min, max: ys.max, grid: { color: '#2f424e' }, ticks: { stepSize: ys.step, color: '#8fa3ac', font: { size: 10 }, callback: v => v.toFixed(dec(ys.step)) + 'kg' } },
+    },
+  };
+  const ds = [{ data, borderColor: 'rgba(240,163,106,.35)', borderWidth: 1, pointRadius: 3.4, pointBorderWidth: 0, pointBackgroundColor: pts.map((_, i) => col(i)), tension: 0 }];
+  if (!relChart) { relChart = new Chart($('relCanvas'), { type: 'line', data: { datasets: ds }, options: opts, plugins: [relPlateau] }); charts.rel = relChart; }
+  else { relChart.data.datasets = ds; relChart.options = opts; }
+  relChart.$plateau = plateau; relChart.update('none');
+}
+renderers.push(renderRelation);
 
 /* ===== 탭 ===== */
 function showTab(t) {
