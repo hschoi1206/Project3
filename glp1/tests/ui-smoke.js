@@ -30,7 +30,7 @@ async function pinch(page, sel, from, to) {
 }
 
 async function open(browser, state) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -103,6 +103,28 @@ async function open(browser, state) {
       const checked = await page.locator('#simDoses input:checked').evaluateAll(xs => xs.map(x => +x.value));
       check(JSON.stringify(checked) === '[0.25]', 'guide 5+ row checks start dose only');
       check(errors.length === 0, 'task8: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
+    // Task 9: 체중 기록, Project1 CSV 불러오기, 연동 체중 차트
+    {
+      const { page, ctx, errors } = await open(browser, mockState());
+      const csv = '\uFEFFdate,weight_kg,waist_cm,memo\r\n2026-09-20,93.0,,전\r\n2026-09-28,92.1,101.0,"아침, 공복"\r\n2026-10-05,91.5,,기록 | 💉위고비 0.25mg\r\n';
+      await page.setInputFiles('#weightFile', { name: 'weight.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+      await page.waitForTimeout(300);
+      check((await page.locator('#toast').innerText()).includes('투약 전 기록 1건 제외'), 'import toast reports excluded pre-start row');
+      check(await page.locator('#weightWrap').isVisible(), 'weight chart visible after import');
+      await page.fill('#wDate', '2026-11-29'); await page.fill('#wValue', '88.4'); await page.click('#wSave');
+      check(await page.locator('#weightList tr[data-date]').count() === 3, 'manual weight entry added (3 rows)');
+      await page.fill('#wDate', '2026-09-01'); await page.fill('#wValue', '95'); await page.click('#wSave');
+      check(await page.locator('#weightList tr[data-date]').count() === 3, 'entry before start date rejected');
+      await page.evaluate(() => { navigator.canShare = undefined; }); // 헤드리스 공유 시트 대신 다운로드 경로 확인
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#wExport')]).catch(async e => { console.error('toast:', await page.locator('#toast').innerText()); throw e; });
+      const text = require('fs').readFileSync(await dl.path(), 'utf8');
+      check(text.startsWith('\uFEFFdate,weight_kg,waist_cm,memo') && text.includes('"아침, 공복"') && text.includes('💉위고비 0.5mg'), 'export is Project1 CSV with dose tags');
+      await pinch(page, '#concCanvas', 60, 300);
+      const xs = await page.evaluate(() => [window.__g1.charts.conc.scales.x.min, window.__g1.charts.weight.scales.x.min, window.__g1.charts.conc.scales.x.max, window.__g1.charts.weight.scales.x.max]);
+      check(Math.abs(xs[0] - xs[1]) < 1e-6 && Math.abs(xs[2] - xs[3]) < 1e-6, 'conc and weight x ranges linked');
+      check(errors.length === 0, 'task9: no console errors ' + errors.join('|'));
       await ctx.close();
     }
     if (!process.exitCode) console.log('OK');

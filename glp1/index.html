@@ -89,6 +89,23 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
       <table><thead><tr><th>#</th><th>날짜</th><th>용량</th><th></th></tr></thead><tbody id="doseList"></tbody></table>
       <div class="hint">표준 일정 채우기는 시작일부터 오늘까지 비어 있는 주만 라벨 증량표 용량으로 채웁니다. 실제로 맞은 대로 날짜·용량을 고치세요.</div>
     </section>
+    <section class="card" id="weightCard">
+      <h2>체중 기록</h2>
+      <div class="row" style="justify-content:flex-start;margin-bottom:6px">
+        <input type="date" id="wDate" aria-label="날짜">
+        <input type="number" id="wValue" inputmode="decimal" step="0.1" min="20" max="400" placeholder="체중 kg" style="width:96px">
+        <input type="text" id="wMemo" placeholder="메모" style="flex:1;min-width:90px">
+        <button class="btn pri" id="wSave">저장</button>
+      </div>
+      <div class="row" style="justify-content:flex-start;margin-bottom:6px">
+        <button class="btn" id="wImport">Project1 기록 불러오기</button>
+        <button class="btn" id="wExport">Project1용 내보내기</button>
+        <input type="file" id="weightFile" accept=".csv,text/csv" hidden>
+      </div>
+      <div class="hint" id="wHint">체중앱(Project1)에서 내보낸 CSV를 불러옵니다. 투약 시작일 이전 기록은 가져오지 않습니다. 내보낸 파일은 체중앱에서 불러올 수 있고, 투약일에는 메모 뒤에 “💉약 용량”이 붙습니다.</div>
+      <table style="margin-top:6px"><thead><tr><th>날짜</th><th>체중</th><th>메모</th><th></th></tr></thead><tbody id="weightList"></tbody></table>
+    </section>
+
     <section class="card" id="simCard">
       <h2>단약·재개 시뮬레이션</h2>
       <div class="row" style="justify-content:flex-start;margin-bottom:6px">
@@ -144,7 +161,7 @@ let state = IO.loadState(localStorage);
 function commit(next) { state = next; IO.saveState(localStorage, state); render(); }
 
 const charts = {};
-let conc, linker;
+let conc, wchart, linker;
 const SAMPLE = 0.25;
 
 // 현재 약물의 계산 결과 묶음
@@ -192,12 +209,16 @@ function renderConc(m) {
     return { i, from, to, label: mg + 'mg', current: today >= from && today < to };
   });
   const decor = { bands, today: tNow, todayLabel: true, doseMarks: doses.map(d => d.day), missMarks: C.missedSlots(doses) };
+  const wds = weightDatasets(), wdecor = { today: tNow, doseMarks: doses.map(d => d.day) };
+  $('weightWrap').hidden = $('legWeight').hidden = !state.weights.length;
   if (!conc) {
     conc = G1Chart.series($('concCanvas'), { kind: 'pct', datasets: ds, decor, anchor: startDay });
-    charts.conc = conc.chart;
-    linker = G1Chart.link([conc], { fullMin: startDay, fullMax: end });
+    wchart = G1Chart.series($('weightCanvas'), { kind: 'kg', datasets: wds, decor: wdecor, anchor: startDay });
+    charts.conc = conc.chart; charts.weight = wchart.chart;
+    linker = G1Chart.link([conc, wchart], { fullMin: startDay, fullMax: end });
   } else {
     conc.update(ds, decor, startDay);
+    wchart.update(wds, wdecor, startDay);
     const same = linker.full[0] === startDay && linker.full[1] === end;
     linker.setFull(startDay, end, same);
   }
@@ -328,6 +349,75 @@ $('guideTable').addEventListener('click', e => {
   sim.checked = g === 1 ? [b] : g === 2 ? [b, stepDown(steps, b)] : g === 3 ? [stepDown(steps, b)] : [steps[0]];
   render();
   $('simCard').scrollIntoView({ behavior: 'smooth' });
+});
+
+/* ===== 체중 ===== */
+function weightDatasets() {
+  const pts = state.weights.filter(w => w.weight != null).map(w => ({ x: C.dn(w.date), y: w.weight }));
+  const avg = pts.map(p => { const win = pts.filter(q => q.x > p.x - 7 && q.x <= p.x); return { x: p.x, y: win.reduce((a, b) => a + b.y, 0) / win.length }; });
+  return [
+    { data: pts, color: 'rgba(224,112,58,.45)', line: false, points: true, pointRadius: 2 },
+    { data: avg, color: '#e0703a', width: 2 },
+  ];
+}
+function renderWeights(m) {
+  const start = m.plan.start;
+  if (!$('wDate').value) $('wDate').value = todayIso();
+  $('wDate').min = start || '';
+  $('wImport').disabled = !start;
+  $('wImport').title = start ? '' : '먼저 투약 시작일을 입력하세요';
+  const list = [...state.weights].reverse();
+  $('weightList').innerHTML = list.map(w => `<tr data-date="${w.date}"><td>${fmtDay(C.dn(w.date))}</td><td>${w.weight == null ? '-' : w.weight.toFixed(1)}</td><td>${esc(w.memo)}</td><td><button class="btn" data-act="del">삭제</button></td></tr>`).join('')
+    || '<tr><td colspan="4" class="empty">체중 기록이 없습니다.</td></tr>';
+}
+renderers.push(renderWeights);
+$('wSave').addEventListener('click', () => {
+  const date = $('wDate').value, v = $('wValue').value.trim(), start = state.drugs[state.drug].start;
+  if (!date) return toast('날짜를 입력하세요');
+  if (start && date < start) return toast('투약 시작일 이전 날짜는 기록하지 않습니다');
+  const weight = v === '' ? null : Number(v);
+  if (weight != null && !(weight >= 20 && weight <= 400)) return toast('체중을 확인하세요 (20–400kg)');
+  tryCommit(() => IO.upsertWeight(state, { date, weight, memo: $('wMemo').value.trim() }));
+  $('wValue').value = ''; $('wMemo').value = '';
+});
+$('weightList').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-date]'); if (!tr) return;
+  const w = state.weights.find(x => x.date === tr.dataset.date);
+  if (e.target.dataset.act === 'del') { if (confirm(`${w.date} 체중 기록을 삭제할까요?`)) tryCommit(() => IO.removeWeight(state, w.date)); return; }
+  $('wDate').value = w.date; $('wValue').value = w.weight ?? ''; $('wMemo').value = w.memo;
+});
+$('wImport').addEventListener('click', () => {
+  if (!state.drugs[state.drug].start) return toast('먼저 투약 시작일을 입력하세요');
+  $('weightFile').click();
+});
+$('weightFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const r = IO.importWeights(state.weights, await f.text(), state.drugs[state.drug].start);
+    commit({ ...state, weights: r.weights });
+    toast(`${r.added}건 추가${r.excludedBefore ? ` · 투약 전 기록 ${r.excludedBefore}건 제외` : ''}${r.skipped ? ` · 잘못된 행 ${r.skipped}건` : ''}`);
+  } catch (err) { toast(err.message); }
+});
+// 파일 저장: APK는 Capacitor 플러그인으로 저장 후 공유, 웹은 공유 시트 또는 다운로드 (Project2와 같은 방식)
+async function saveFile(name, data, mime) {
+  if (isNativeApp()) {
+    try {
+      const { Filesystem, Share } = window.Capacitor.Plugins;
+      const { uri } = await Filesystem.writeFile({ path: name, data, directory: 'CACHE', encoding: 'utf8' });
+      await Share.share({ title: name, dialogTitle: '파일 보내기', files: [uri] });
+    } catch (e) { if (!/cancel/i.test(e?.message || '')) toast('파일을 내보내지 못했습니다'); }
+    return;
+  }
+  const file = new File([data], name, { type: mime });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } }
+  catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('파일을 저장했습니다');
+}
+$('wExport').addEventListener('click', () => {
+  const plan = state.drugs[state.drug];
+  if (!state.weights.length && !plan.doses.length) return toast('내보낼 기록이 없습니다');
+  saveFile(`glp1-weight-${todayIso()}.csv`, IO.exportP1Csv(state.weights, state.drug, plan.doses), 'text/csv');
 });
 
 $('drugSeg').addEventListener('click', e => { const d = e.target.dataset.d; if (d && d !== state.drug) commit({ ...state, drug: d }); });
