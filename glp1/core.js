@@ -7,8 +7,8 @@
   const isoOf = n => new Date(Math.round(n) * DAY).toISOString().slice(0, 10);
 
   const DRUGS = {
-    wegovy: { key: 'wegovy', name: '위고비', halfLifeH: 168, tmaxH: 56, steps: [0.25, 0.5, 1, 1.7, 2.4] },
-    mounjaro: { key: 'mounjaro', name: '마운자로', halfLifeH: 120, tmaxH: 24, steps: [2.5, 5, 7.5, 10, 12.5, 15] },
+    wegovy: { key: 'wegovy', name: '위고비', halfLifeH: 168, tmaxH: 56, F: 0.89, steps: [0.25, 0.5, 1, 1.7, 2.4] },
+    mounjaro: { key: 'mounjaro', name: '마운자로', halfLifeH: 120, tmaxH: 24, F: 0.8, steps: [2.5, 5, 7.5, 10, 12.5, 15] },
   };
 
   const pkCache = {};
@@ -44,6 +44,8 @@
     }
     return s / 168;
   }
+  // 체내 잔존량(mg) = 모델값 × 피하 흡수율 F
+  const toMg = (drug, raw) => raw * DRUGS[drug].F;
   const pct = (drug, raw, baseMg) => raw / ssAvg(drug, baseMg) * 100;
 
   const stepsOf = drug => DRUGS[drug].steps;
@@ -132,6 +134,7 @@
   /* ===== 눈금 ===== */
   const PCT_STEPS = [1, 2.5, 5, 10, 20, 50, 100, 200], PCT_MINOR = { 1: 0.2, 2.5: 0.5, 5: 1, 10: 2, 20: 5, 50: 10, 100: 20, 200: 50 };
   const KG_STEPS = [0.1, 0.2, 0.5, 1, 2, 5], KG_MINOR = { 0.1: 0.02, 0.2: 0.05, 0.5: 0.1, 1: 0.2, 2: 0.5, 5: 1 };
+  const MG_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5], MG_MINOR = { 0.01: 0.002, 0.02: 0.005, 0.05: 0.01, 0.1: 0.02, 0.2: 0.05, 0.5: 0.1, 1: 0.2, 2: 0.5, 5: 1 };
   const EPS = 1e-9;
   // (hi−lo)/간격이 8 이하가 되는 가장 작은 간격 (spec 예시 12–31% → 2.5%)
   function niceTicks(lo, hi, steps, minorMap) {
@@ -150,7 +153,7 @@
   }
   const dayTicks = span => (span > 84 ? { step: 28, minor: 7 } : span > 14 ? { step: 7, minor: 1 } : { step: 1, minor: null });
 
-  const G1Core = { DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct,
+  const G1Core = { DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
     stdMgAt, standardDoses, positionOnStandard, firstDoseDay, missedSlots, nextDoseDay,
     simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;

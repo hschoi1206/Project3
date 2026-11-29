@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const C = root.G1Core;
-  const COLORS = { grid: '#e6eaf0', minor: '#eef1f5', text: '#6b7686', today: '#d33', dose: '#2f6fdb', miss: '#d33' };
+  const COLORS = { grid: '#2f424e', minor: '#27373f', text: '#8fa3ac', today: '#ff8f80', dose: '#7aa7ff', miss: '#ff8f80', label: '#c5d2d7', labelBg: 'rgba(28,42,50,.92)' };
   const MIN_SPAN = 7;
 
   const labelOf = day => { const s = C.isoOf(day); return `${+s.slice(5, 7)}/${+s.slice(8, 10)}`; };
@@ -20,10 +20,8 @@
       for (const b of d.bands || []) {
         const x1 = Math.max(a.left, x.getPixelForValue(b.from)), x2 = Math.min(a.right, x.getPixelForValue(b.to));
         if (x2 <= x1) continue;
-        ctx.fillStyle = b.current ? 'rgba(47,111,219,.10)' : b.i % 2 ? 'rgba(0,0,0,.035)' : 'rgba(0,0,0,0)';
+        ctx.fillStyle = b.current ? 'rgba(122,167,255,.13)' : b.i % 2 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,0)';
         ctx.fillRect(x1, a.top, x2 - x1, a.bottom - a.top);
-        ctx.fillStyle = COLORS.text; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(b.label, (x1 + x2) / 2, a.top + 11);
       }
       // 보조눈금 점선
       ctx.strokeStyle = COLORS.minor; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
@@ -40,6 +38,16 @@
         ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
       }
       ctx.setLineDash([]);
+      // 용량 띠 라벨: 격자 위에 배경 박스를 깔아 점선에 잘리지 않게
+      ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const b of d.bands || []) {
+        const x1 = Math.max(a.left, x.getPixelForValue(b.from)), x2 = Math.min(a.right, x.getPixelForValue(b.to));
+        if (x2 - x1 < 24) continue;
+        const cx = (x1 + x2) / 2, w = ctx.measureText(b.label).width + 8;
+        ctx.fillStyle = COLORS.labelBg; ctx.fillRect(cx - w / 2, a.top + 3, w, 14);
+        ctx.fillStyle = b.current ? '#e6edef' : COLORS.label; ctx.fillText(b.label, cx, a.top + 10);
+      }
+      ctx.textBaseline = 'alphabetic';
       ctx.restore();
     },
     afterDatasetsDraw(chart) {
@@ -75,22 +83,23 @@
     const { chart, kind } = h, [lo, hi] = h.range;
     const vis = [];
     for (const s of h.datasets) for (const p of s.data) if (p.y != null && p.x >= lo && p.x <= hi) vis.push(p.y);
-    let [ylo, yhi] = C.fitRange(vis.length ? vis : kind === 'pct' ? [0, 100] : [60, 80]);
-    if (kind === 'pct') ylo = Math.max(0, ylo);
-    const t = kind === 'pct' ? C.niceTicks(ylo, yhi, C.PCT_STEPS, C.PCT_MINOR) : C.niceTicks(ylo, yhi, C.KG_STEPS, C.KG_MINOR);
+    let [ylo, yhi] = C.fitRange(vis.length ? vis : kind === 'kg' ? [60, 80] : [0, 1]);
+    if (kind !== 'kg') ylo = Math.max(0, ylo);
+    const T = { pct: [C.PCT_STEPS, C.PCT_MINOR], mg: [C.MG_STEPS, C.MG_MINOR], kg: [C.KG_STEPS, C.KG_MINOR] }[kind];
+    const t = C.niceTicks(ylo, yhi, T[0], T[1]);
     const xt = C.dayTicks(hi - lo);
     Object.assign(chart.options.scales.x, { min: lo, max: hi });
     Object.assign(chart.options.scales.y, { min: t.min, max: t.max });
     chart.options.scales.y.ticks.stepSize = t.step;
     chart.$g1 = { ...chart.$g1, yStep: t.step, yMinor: t.minor, xStep: xt.step, xMinor: xt.minor, anchor: h.anchor };
-    h.xStep = xt.step;
+    h.xStep = xt.step; h.yStep = t.step;
     chart.update('none');
   }
 
   function series(canvas, { kind, datasets, decor, anchor, showX = true, yWidth = 44, labelFn = labelOf }) {
     const h = { kind, datasets, anchor, range: [0, 1] };
-    const unit = kind === 'pct' ? '%' : 'kg';
-    const fmt = v => (Math.round(v * 100) / 100) + unit;
+    const unit = { pct: '%', mg: 'mg', kg: 'kg' }[kind];
+    const fmt = v => { const dec = (String(h.yStep || 1).split('.')[1] || '').length; return v.toFixed(dec) + unit; };
     h.chart = new Chart(canvas, {
       type: 'line',
       data: { datasets: toChartDatasets(datasets) },

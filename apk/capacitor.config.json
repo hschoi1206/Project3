@@ -3,7 +3,7 @@
   "appName": "GLP-1 농도",
   "webDir": "www",
   "android": {
-    "backgroundColor": "#f4f6f9",
+    "backgroundColor": "#152027",
     "adjustMarginsForEdgeToEdge": "auto"
   }
 }

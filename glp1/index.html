@@ -3,46 +3,62 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f4f6f9">
+<meta name="theme-color" content="#152027">
 <title>GLP-1 농도</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1f2a3a;--sub:#6b7686;--line:#e6eaf0;--blue:#2f6fdb;--orange:#e0703a;--red:#d33;--warn:#fff4e5;--warnline:#f0b46a}
+:root{--bg:#152027;--card:#1c2a32;--raise:#243641;--ink:#e6edef;--sub:#8fa3ac;--line:#2f424e;--blue:#7aa7ff;--orange:#f0a36a;--red:#ff8f80;--warn:rgba(240,199,74,.12);--warnline:#8a7430;--nav:62px;color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:14px;padding-bottom:env(safe-area-inset-bottom)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",Roboto,sans-serif;font-size:14px;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
 .wrap{max-width:560px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 12px 16px}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 2px 10px}
 h1{font-size:18px;margin:0}
 h2{font-size:15px;margin:0 0 8px}
-.seg{display:inline-flex;background:#e4e8ee;border-radius:9px;padding:2px}
-.seg button{border:0;background:transparent;padding:6px 11px;border-radius:7px;font-size:13px;color:var(--sub);font-weight:600}
-.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.card{background:var(--card);border-radius:14px;padding:12px 10px 10px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.seg{display:inline-flex;background:var(--raise);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:7px;font-size:13px;color:var(--sub);font-weight:600}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 10px 10px;margin-bottom:12px}
 .kpi{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
-.kpi div{background:var(--card);border-radius:10px;padding:8px 9px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 9px}
 .kpi b{display:block;font-size:17px}
 .kpi span{font-size:11px;color:var(--sub)}
+.kpi b span{font-size:17px;color:var(--ink)}
+.kpi em{font-style:normal;color:var(--blue);font-size:12px;font-weight:600;margin-left:4px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .hint{font-size:11.5px;color:var(--sub);margin:4px 2px 0}
-.leg{font-size:11px;color:#4a5566;display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px}
+.leg{font-size:11px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px}
 .leg i{display:inline-block;width:16px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:4px}
 .chartbox{position:relative;height:250px}
 #weightWrap .chartbox{height:150px}
-.disc{font-size:11px;color:#8a94a3;text-align:center;margin:8px 0 4px}
-.ver{font-size:10.5px;color:#a3abb7;text-align:center}
+.disc{font-size:11px;color:#6f838c;text-align:center;margin:8px 0 4px}
+.ver{font-size:10.5px;color:#5d707a;text-align:center}
 .empty{font-size:12.5px;color:var(--sub);padding:6px 2px}
-button.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 11px;font-size:13px;color:var(--ink)}
-button.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
-input,select{font:inherit;font-size:14px;padding:6px 7px;border:1px solid #cfd6e0;border-radius:7px;background:#fff;color:var(--ink)}
+button.btn{border:1px solid var(--line);background:var(--raise);border-radius:8px;padding:7px 11px;font-size:13px;color:var(--ink)}
+button.btn.pri{background:#3d6fd1;border-color:#3d6fd1;color:#fff}
+button.btn:disabled{opacity:.45}
+input,select{font:inherit;font-size:14px;padding:6px 7px;border:1px solid var(--line);border-radius:7px;background:var(--raise);color:var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 th{color:var(--sub);font-weight:600;font-size:11.5px}
 .warn{background:var(--warn);border:1px solid var(--warnline);border-radius:9px;padding:8px 10px;font-size:12.5px;margin:6px 0}
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(31,42,58,.92);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;max-width:92vw;text-align:center}
+details.month{border-top:1px solid var(--line)}
+details.month summary{padding:9px 2px;font-weight:600;font-size:13px;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
+details.month summary::-webkit-details-marker{display:none}
+details.month summary::after{content:'▾';color:var(--sub)}
+details.month[open] summary::after{content:'▴'}
+details.month summary span{color:var(--sub);font-weight:400;margin-left:auto;margin-right:8px}
+.page[hidden]{display:none}
+nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--nav) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;background:var(--card);border-top:1px solid var(--line);z-index:10}
+nav button{flex:1;border:0;background:none;color:var(--sub);font-size:11.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--ink)}
+nav button.on svg{stroke:var(--blue)}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--raise);border:1px solid var(--line);color:var(--ink);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
 </style>
 </head>
@@ -53,33 +69,33 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
     <div class="seg" id="drugSeg"></div>
   </header>
 
-  <div class="kpi">
-    <div><b id="kpiMine">-</b><span>내 최근 7일 평균</span></div>
-    <div><b id="kpiStd">-</b><span>표준 증량이었다면 같은 날</span></div>
-    <div><b id="kpiPos">-</b><span>내 위치 ≈ 표준 경로</span></div>
-    <div><b id="kpiNext">-</b><span>다음 투약 예정일</span></div>
+  <!-- 홈 -->
+  <div class="page" data-page="home">
+    <div class="kpi">
+      <div><b><span id="kpiMine">-</span><em id="kpiMinePct"></em></b><span>몸속 잔존량 (최근 7일 평균)</span></div>
+      <div><b id="kpiStd">-</b><span>표준 증량이었다면 같은 날</span></div>
+      <div><b id="kpiPos">-</b><span>내 위치 ≈ 표준 경로</span></div>
+      <div><b id="kpiNext">-</b><span>다음 투약 예정일</span></div>
+    </div>
+    <section class="card">
+      <h2>몸속 약물 잔존량 (추정)</h2>
+      <div class="hint" id="unitHint"></div>
+      <div class="chartbox"><canvas id="concCanvas"></canvas></div>
+      <div id="weightWrap" hidden><div class="chartbox"><canvas id="weightCanvas"></canvas></div></div>
+      <div class="leg">
+        <span><i style="border-color:var(--blue)"></i>내 추정 잔존량</span>
+        <span><i style="border-color:#7d8d96;border-top-style:dashed"></i>표준 증량 기준</span>
+        <span><i style="border-color:var(--blue);border-top-style:dotted"></i>현재 용량 유지 시</span>
+        <span id="legWeight" hidden><i style="border-color:var(--orange)"></i>체중 7일 평균</span>
+        <span>▼ 투약 · ✕ 누락</span>
+      </div>
+      <div class="hint">두 손가락으로 좌우 확대·축소, 한 손가락으로 이동, 두 번 탭하면 전체 보기</div>
+    </section>
   </div>
 
-  <section class="card">
-    <div class="row">
-      <h2>추정 농도</h2>
-      <div class="seg" id="unitSeg"><button data-u="max">최대 용량 기준</button><button data-u="current">현재 용량 기준</button></div>
-    </div>
-    <div class="hint" id="unitHint"></div>
-    <div class="chartbox"><canvas id="concCanvas"></canvas></div>
-    <div id="weightWrap" hidden><div class="chartbox"><canvas id="weightCanvas"></canvas></div></div>
-    <div class="leg">
-      <span><i style="border-color:var(--blue)"></i>내 추정 농도</span>
-      <span><i style="border-color:#9aa3ae;border-top-style:dashed"></i>표준 증량 기준</span>
-      <span><i style="border-color:var(--blue);border-top-style:dotted"></i>현재 용량 유지 시</span>
-      <span id="legWeight" hidden><i style="border-color:var(--orange)"></i>체중 7일 평균</span>
-      <span>▼ 투약 · ✕ 누락</span>
-    </div>
-    <div class="hint">두 손가락으로 좌우 확대·축소, 한 손가락으로 이동, 두 번 탭하면 전체 보기</div>
-  </section>
-
-
-  <div id="sections">
+  <!-- 기록 -->
+  <div class="page" data-page="log" hidden>
+    <div class="seg" id="logSeg" style="margin-bottom:10px"><button data-l="dose" class="on">투약</button><button data-l="weight">체중</button></div>
     <section class="card" id="doseCard">
       <div class="row"><h2>투약 기록</h2><button class="btn" id="todayToggle"></button></div>
       <div class="row" style="justify-content:flex-start;margin:4px 0 8px">
@@ -90,10 +106,10 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
         <button class="btn" id="fillStd">표준 일정으로 채우기</button>
         <button class="btn" id="addDose">회차 추가</button>
       </div>
-      <table><thead><tr><th>#</th><th>날짜</th><th>용량</th><th></th></tr></thead><tbody id="doseList"></tbody></table>
+      <div id="doseList"></div>
       <div class="hint">표준 일정 채우기는 시작일부터 오늘까지 비어 있는 주만 라벨 증량표 용량으로 채웁니다. 실제로 맞은 대로 날짜·용량을 고치세요.</div>
     </section>
-    <section class="card" id="weightCard">
+    <section class="card" id="weightCard" hidden>
       <h2>체중 기록</h2>
       <div class="row" style="justify-content:flex-start;margin-bottom:6px">
         <input type="date" id="wDate" aria-label="날짜">
@@ -106,10 +122,13 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
         <button class="btn" id="wExport">Project1용 내보내기</button>
         <input type="file" id="weightFile" accept=".csv,text/csv" hidden>
       </div>
-      <div class="hint" id="wHint">체중앱(Project1)에서 내보낸 CSV를 불러옵니다. 투약 시작일 이전 기록은 가져오지 않습니다. 내보낸 파일은 체중앱에서 불러올 수 있고, 투약일에는 메모 뒤에 “💉약 용량”이 붙습니다.</div>
-      <table style="margin-top:6px"><thead><tr><th>날짜</th><th>체중</th><th>메모</th><th></th></tr></thead><tbody id="weightList"></tbody></table>
+      <div class="hint">체중앱(Project1)에서 내보낸 CSV를 불러옵니다. 투약 시작일 이전 기록은 가져오지 않습니다. 내보낸 파일은 체중앱에서 불러올 수 있고, 투약일에는 메모 뒤에 “💉약 용량”이 붙습니다.</div>
+      <div id="weightList" style="margin-top:6px"></div>
     </section>
+  </div>
 
+  <!-- 시뮬레이션 -->
+  <div class="page" data-page="sim" hidden>
     <section class="card" id="simCard">
       <h2>단약·재개 시뮬레이션</h2>
       <div class="row" style="justify-content:flex-start;margin-bottom:6px">
@@ -120,9 +139,8 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
       <div class="chartbox" style="height:220px;margin-top:6px"><canvas id="simCanvas"></canvas></div>
       <div class="leg" id="simLeg"></div>
       <table style="margin-top:6px"><thead><tr><th>재개 용량</th><th>재개 직전</th><th>재개 후 첫 최고</th><th>단약 전 95% 회복</th></tr></thead><tbody id="simTable"></tbody></table>
-      <div class="hint">가정: 맞던 용량으로 정상상태였다가 단약 → 재개 후 4주마다 한 단계씩 올려 원래 용량으로 복귀. % = 최대 용량 정상상태 주평균 기준. 회복은 최근 7일 평균이 단약 직전 7일 평균의 95% 이상이 된 시점(재개일부터).</div>
+      <div class="hint">가정: 맞던 용량으로 정상상태였다가 단약 → 재개 후 4주마다 한 단계씩 올려 원래 용량으로 복귀. 값은 몸속 잔존량(mg). 회복은 최근 7일 평균이 단약 직전 7일 평균의 95% 이상이 된 시점(재개일부터).</div>
     </section>
-
     <section class="card" id="guideCard">
       <h2>투약을 놓쳤을 때</h2>
       <div id="labelGuide" style="font-size:13px"></div>
@@ -135,6 +153,10 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
       </tbody></table>
       <div class="hint">행을 누르면 위 시뮬레이션에 그 조건이 채워집니다.</div>
     </section>
+  </div>
+
+  <!-- 설정 -->
+  <div class="page" data-page="set" hidden>
     <section class="card" id="setCard">
       <h2>백업·설정</h2>
       <div class="row" style="justify-content:flex-start">
@@ -145,11 +167,21 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
       <div class="hint">기록은 이 기기의 브라우저(또는 앱) 안에만 저장됩니다. 웹 버전과 안드로이드 앱은 저장공간이 따로라서 옮길 때 백업을 사용하세요.</div>
       <div style="margin-top:10px"><button class="btn" id="resetAll" style="color:var(--red)">모든 기록 삭제</button></div>
     </section>
+    <section class="card">
+      <h2>이 앱의 값은</h2>
+      <div style="font-size:12.5px;line-height:1.6;color:var(--sub)">몸속에 남아 있는 약의 양을 1구획 약동학 모델로 추정한 값입니다(반감기·흡수 속도·피하 흡수율은 공개 자료 기준: 위고비 반감기 7일·흡수율 89%, 마운자로 반감기 5일·흡수율 80%). 체중·개인차는 반영하지 않으며 혈중 농도 측정값이 아닙니다.</div>
+    </section>
   </div>
 
   <div class="disc">추정 모델이며 실측 농도·의학적 조언이 아님. 용량 결정은 처방의와 상의.</div>
   <div class="ver" id="appVersion"></div>
 </div>
+<nav id="tabs">
+  <button data-tab="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 4-7 5 9"/><path d="M3 21h18"/></svg>홈</button>
+  <button data-tab="log"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>기록</button>
+  <button data-tab="sim"><svg viewBox="0 0 24 24"><path d="M4 18c3-9 5-9 8 0s5 9 8 0"/></svg>시뮬레이션</button>
+  <button data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>설정</button>
+</nav>
 <div class="toast" id="toast"></div>
 
 <script src="vendor/chart.umd.js"></script>
@@ -159,7 +191,7 @@ th{color:var(--sub);font-weight:600;font-size:11.5px}
 <script>
 'use strict';
 const C = G1Core, IO = G1IO;
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
@@ -187,36 +219,39 @@ function model() {
   const end = Math.max(today + 56, startDay + n * 28);
   const std = C.standardDoses(drug, startDay, end);
   const lastMg = doses.length ? doses.at(-1).mg : D.steps[0];
-  const baseMg = state.unit === 'current' ? lastMg : D.steps.at(-1);
   const next = C.nextDoseDay(doses, today);
   const fut = [...doses];
-  if (next != null) for (let d = next; d <= today + 56; d += 7) fut.push({ day: d, mg: lastMg });
-  return { drug, D, plan, doses, tNow, today, startDay, end, std, lastMg, baseMg, next, fut };
+  if (next != null) for (let d = next; d <= end; d += 7) fut.push({ day: d, mg: lastMg });
+  const target = C.toMg(drug, C.ssAvg(drug, D.steps.at(-1)));   // 최대 유지용량 정상상태 주평균 잔존량
+  return { drug, D, plan, doses, tNow, today, startDay, end, std, lastMg, next, fut, target };
 }
 
-function curve(drug, doses, from, to, baseMg) {
+// 몸속 잔존량(mg) 곡선
+function curve(drug, doses, from, to) {
   const out = [];
-  for (let t = from; t <= to + 1e-9; t += SAMPLE) out.push({ x: t, y: C.pct(drug, C.concAt(drug, doses, t), baseMg) });
+  for (let t = from; t <= to + 1e-9; t += SAMPLE) out.push({ x: t, y: C.toMg(drug, C.concAt(drug, doses, t)) });
   return out;
 }
+const mg2 = v => (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + 'mg';
 
 function renderKpi(m) {
   const has = m.doses.length > 0;
-  const mine = has ? C.pct(m.drug, C.weekAvg(m.drug, m.doses, m.tNow), m.baseMg) : null;
-  const std = m.plan.start || has ? C.pct(m.drug, C.weekAvg(m.drug, m.std, m.tNow), m.baseMg) : null;
+  const mine = has ? C.toMg(m.drug, C.weekAvg(m.drug, m.doses, m.tNow)) : null;
+  const std = (m.plan.start || has) && m.tNow > m.startDay ? C.toMg(m.drug, C.weekAvg(m.drug, m.std, m.tNow)) : null;
   const pos = has ? C.positionOnStandard(m.drug, m.doses, m.startDay, m.tNow) : null;
-  $('kpiMine').textContent = mine == null ? '-' : p1(mine) + '%';
-  $('kpiStd').textContent = std == null ? '-' : p1(std) + '%';
+  $('kpiMine').textContent = mine == null ? '-' : mg2(mine);
+  $('kpiMinePct').textContent = mine == null ? '' : `목표의 ${Math.round(mine / m.target * 100)}%`;
+  $('kpiStd').textContent = std == null ? '-' : mg2(std);
   $('kpiPos').textContent = !pos ? '-' : pos.beyond ? '최대 용량 이상' : `${pos.week}주차 (${fmtDay(Math.floor(pos.day))})`;
   $('kpiNext').textContent = m.next == null ? '-' : fmtDay(m.next);
 }
 
 function renderConc(m) {
-  const { drug, D, doses, today, tNow, startDay, end, std, baseMg, fut } = m;
-  const ds = [{ data: curve(drug, std, startDay, end, baseMg), color: '#9aa3ae', dash: [5, 4], width: 1.6 }];
+  const { drug, D, doses, today, tNow, startDay, end, std, fut } = m;
+  const ds = [{ data: curve(drug, std, startDay, end), color: '#7d8d96', dash: [5, 4], width: 1.6 }];
   if (doses.length) {
-    ds.push({ data: curve(drug, doses, startDay, tNow, baseMg), color: '#2f6fdb', width: 2 });
-    ds.push({ data: curve(drug, fut, tNow, today + 56, baseMg), color: '#2f6fdb', dash: [2, 3], width: 1.6 });
+    ds.push({ data: curve(drug, doses, startDay, tNow), color: '#7aa7ff', width: 2.2 });
+    ds.push({ data: curve(drug, fut, tNow, end), color: '#7aa7ff', dash: [2, 3], width: 1.6 });
   }
   const bands = D.steps.map((mg, i) => {
     const from = startDay + i * 28, to = i === D.steps.length - 1 ? end : from + 28;
@@ -226,7 +261,7 @@ function renderConc(m) {
   const wds = weightDatasets(), wdecor = { today: tNow, doseMarks: doses.map(d => d.day) };
   $('weightWrap').hidden = $('legWeight').hidden = !state.weights.length;
   if (!conc) {
-    conc = G1Chart.series($('concCanvas'), { kind: 'pct', datasets: ds, decor, anchor: startDay });
+    conc = G1Chart.series($('concCanvas'), { kind: 'mg', datasets: ds, decor, anchor: startDay });
     wchart = G1Chart.series($('weightCanvas'), { kind: 'kg', datasets: wds, decor: wdecor, anchor: startDay });
     charts.conc = conc.chart; charts.weight = wchart.chart;
     linker = G1Chart.link([conc, wchart], { fullMin: startDay, fullMax: end });
@@ -236,14 +271,11 @@ function renderConc(m) {
     const same = linker.full[0] === startDay && linker.full[1] === end;
     linker.setFull(startDay, end, same);
   }
-  $('unitHint').textContent = state.unit === 'current'
-    ? `100% = 현재 용량(${m.lastMg}mg)을 계속 맞았을 때의 정상상태 주평균`
-    : `100% = ${D.name} ${D.steps.at(-1)}mg 정상상태 주평균`;
+  $('unitHint').textContent = `몸속에 남아 있는 약의 추정량 (흡수율 ${Math.round(D.F * 100)}% 반영) · 목표 ${D.steps.at(-1)}mg 유지 시 주평균 ${mg2(m.target)}`;
 }
 
 function renderSegs() {
   $('drugSeg').innerHTML = Object.values(C.DRUGS).map(d => `<button data-d="${d.key}" class="${d.key === state.drug ? 'on' : ''}">${d.name}</button>`).join('');
-  for (const b of $('unitSeg').children) b.classList.toggle('on', b.dataset.u === state.unit);
 }
 
 const renderers = [];
@@ -257,22 +289,37 @@ function render() {
 
 
 /* ===== 투약 기록 ===== */
+// 월별로 접어 보여주는 목록. 최신 달이 위, 기본은 최신 달만 펼침. 펼침 상태는 다시 그려도 유지
+const openMonths = {};
+function monthFold(listId, rows, tableHead, emptyHtml) {
+  if (!rows.length) return `<div class="empty">${emptyHtml}</div>`;
+  rows.sort((a, b) => b.day - a.day);
+  const groups = new Map();
+  for (const r of rows) { const k = C.isoOf(r.day).slice(0, 7); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const open = openMonths[listId] || (openMonths[listId] = new Set([groups.keys().next().value]));
+  return [...groups].map(([k, rs]) => `<details class="month" data-m="${k}"${open.has(k) ? ' open' : ''}><summary>${+k.slice(0, 4)}년 ${+k.slice(5)}월<span>${rs.filter(r => r.count !== false).length}건</span></summary>
+    <table>${tableHead}<tbody>${rs.map(r => r.html).join('')}</tbody></table></details>`).join('');
+}
+for (const id of ['doseList', 'weightList']) $(id).addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches || !d.matches('details.month')) return;
+  const set = openMonths[id] || (openMonths[id] = new Set());
+  d.open ? set.add(d.dataset.m) : set.delete(d.dataset.m);
+}, true);
+
 function renderDoses(m) {
-  const { drug, D, plan } = m, tIso = todayIso();
+  const { D, plan } = m, tIso = todayIso();
   $('planStart').value = plan.start || '';
   $('planWeekday').value = plan.weekday == null ? '' : String(plan.weekday);
   const hasToday = plan.doses.some(d => d.date === tIso);
   $('todayToggle').textContent = hasToday ? '✓ 오늘 투약함 (취소)' : '오늘 투약 기록';
   $('todayToggle').classList.toggle('pri', !hasToday);
-  const misses = new Set(C.missedSlots(m.doses));
-  const rows = [];
-  plan.doses.forEach((d, i) => rows.push({ day: C.dn(d.date), html: `<tr class="dose" data-date="${d.date}"><td>${i + 1}</td>
+  const rows = plan.doses.map((d, i) => ({ day: C.dn(d.date), html: `<tr class="dose" data-date="${d.date}"><td>${i + 1}</td>
     <td><input type="date" value="${d.date}" data-act="date"></td>
     <td><select data-act="mg">${D.steps.map(s => `<option value="${s}"${s === d.mg ? ' selected' : ''}>${s}mg</option>`).join('')}</select></td>
     <td><button class="btn" data-act="del" aria-label="삭제">삭제</button></td></tr>` }));
-  for (const day of misses) rows.push({ day, html: `<tr class="miss"><td style="color:var(--red)">✕</td><td colspan="3" style="color:var(--sub)">${fmtDay(day)} 누락</td></tr>` });
-  rows.sort((a, b) => a.day - b.day);
-  $('doseList').innerHTML = rows.map(r => r.html).join('') || `<tr><td colspan="4" class="empty">기록이 없습니다. 시작일을 넣고 표준 일정으로 채우거나 회차를 추가하세요.</td></tr>`;
+  for (const day of C.missedSlots(m.doses)) rows.push({ day, count: false, html: `<tr class="miss"><td style="color:var(--red)">✕</td><td colspan="3" style="color:var(--sub)">${fmtDay(day)} 누락</td></tr>` });
+  $('doseList').innerHTML = monthFold('doseList', rows, '<thead><tr><th>#</th><th>날짜</th><th>용량</th><th></th></tr></thead>',
+    '기록이 없습니다. 시작일을 넣고 표준 일정으로 채우거나 회차를 추가하세요.');
 }
 renderers.push(renderDoses);
 function tryCommit(fn) { try { commit(fn()); } catch (e) { toast(e.message); render(); } }
@@ -309,7 +356,7 @@ $('doseList').addEventListener('click', e => {
 });
 
 /* ===== 단약·재개 시뮬레이션 ===== */
-const SIM_COLORS = ['#2f6fdb', '#e0703a', '#7b4fd6', '#1c9c7a', '#c2417a', '#8a6d1f'];
+const SIM_COLORS = ['#7aa7ff', '#f0a36a', '#b49cff', '#5fd0b0', '#ff8fb8', '#f0c74a'];
 const LABEL_GUIDE = {
   wegovy: ['<b>미국 라벨</b>: 다음 예정일까지 48시간 넘게 남았으면 가능한 빨리 투여, 48시간 미만이면 건너뛰고 다음 예정일에 투여.',
     '<b>미국 라벨</b>: 2주 넘게 연속으로 놓쳤으면 예정대로 재개하거나, 필요하면 증량 일정을 처음부터 다시 시작.',
@@ -340,24 +387,24 @@ function renderSim(m) {
   $('simGap').value = String(sim.gap);
   const opts = steps.filter(s => s <= sim.base);
   $('simDoses').innerHTML = '재개 용량: ' + opts.map(s => `<label><input type="checkbox" value="${s}"${sim.checked.includes(s) ? ' checked' : ''}> ${s}mg</label>`).join('');
-  const maxMg = steps.at(-1), list = opts.filter(s => sim.checked.includes(s)).reverse();
+  const list = opts.filter(s => sim.checked.includes(s)).reverse(), pctMg = v => v / 100 * m.target;
   const runs = list.map(mg => simRun(drug, sim.base, sim.gap, mg));
   const resumeDay = 7 * (sim.gap + 1), lo = -14, hi = resumeDay + 84;
   const ctrl = C.controlDoses(drug, sim.base);
-  const ds = [{ data: curve(drug, ctrl, lo, hi, maxMg), color: '#b5bcc6', dash: [5, 4], width: 1.4 }];
-  runs.forEach((r, i) => ds.push({ data: curve(drug, r.s.doses, lo, hi, maxMg), color: SIM_COLORS[i % SIM_COLORS.length], width: 2 }));
+  const ds = [{ data: curve(drug, ctrl, lo, hi), color: '#7d8d96', dash: [5, 4], width: 1.4 }];
+  runs.forEach((r, i) => ds.push({ data: curve(drug, r.s.doses, lo, hi), color: SIM_COLORS[i % SIM_COLORS.length], width: 2 }));
   const decor = { today: resumeDay, doseMarks: [0], missMarks: Array.from({ length: sim.gap }, (_, k) => 7 * (k + 1)) };
   const lab = v => (v === 0 ? '단약' : v === resumeDay ? '재개' : `${v > 0 ? '+' : ''}${Math.round(v / 7)}주`);
   if (!simChart) {
-    simChart = G1Chart.series($('simCanvas'), { kind: 'pct', datasets: ds, decor, anchor: 0, labelFn: lab });
+    simChart = G1Chart.series($('simCanvas'), { kind: 'mg', datasets: ds, decor, anchor: 0, labelFn: lab });
     charts.sim = simChart.chart;
     simLink = G1Chart.link([simChart], { fullMin: lo, fullMax: hi });
   } else { simChart.update(ds, decor, 0); simLink.setFull(lo, hi, false); }
-  $('simLeg').innerHTML = `<span><i style="border-color:#b5bcc6;border-top-style:dashed"></i>단약 안 함 (${sim.base}mg 계속)</span>` +
+  $('simLeg').innerHTML = `<span><i style="border-color:#7d8d96;border-top-style:dashed"></i>단약 안 함 (${sim.base}mg 계속)</span>` +
     runs.map((r, i) => `<span><i style="border-color:${SIM_COLORS[i % SIM_COLORS.length]}"></i>${r.mg}mg 재개</span>`).join('') + '<span>빨간 점선 = 재개일</span>';
   $('simTable').innerHTML = runs.map((r, i) => {
     const st = r.stats;
-    return `<tr data-mg="${r.mg}" data-rec="${st.recoveryWeeks ?? 999}"><td><span style="color:${SIM_COLORS[i % SIM_COLORS.length]}">●</span> ${r.mg}mg</td><td>${p1(st.troughPct)}%</td><td>${p1(st.firstPeakPct)}%</td><td>${st.recoveryWeeks == null ? '16주 내 미회복' : st.recoveryWeeks + '주'}</td></tr>`;
+    return `<tr data-mg="${r.mg}" data-rec="${st.recoveryWeeks ?? 999}"><td><span style="color:${SIM_COLORS[i % SIM_COLORS.length]}">●</span> ${r.mg}mg</td><td>${mg2(pctMg(st.troughPct))}</td><td>${mg2(pctMg(st.firstPeakPct))}</td><td>${st.recoveryWeeks == null ? '16주 내 미회복' : st.recoveryWeeks + '주'}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="empty">재개 용량을 하나 이상 고르세요.</td></tr>';
   $('labelGuide').innerHTML = '<ul style="margin:0 0 4px;padding-left:18px">' + LABEL_GUIDE[drug].map(t => `<li>${t}</li>`).join('') + '</ul>';
   $('guideStart').textContent = `시작 용량(${steps[0]}mg)부터 재증량`;
@@ -380,8 +427,8 @@ function weightDatasets() {
   const pts = state.weights.filter(w => w.weight != null).map(w => ({ x: C.dn(w.date), y: w.weight }));
   const avg = pts.map(p => { const win = pts.filter(q => q.x > p.x - 7 && q.x <= p.x); return { x: p.x, y: win.reduce((a, b) => a + b.y, 0) / win.length }; });
   return [
-    { data: pts, color: 'rgba(224,112,58,.45)', line: false, points: true, pointRadius: 2 },
-    { data: avg, color: '#e0703a', width: 2 },
+    { data: pts, color: 'rgba(240,163,106,.45)', line: false, points: true, pointRadius: 2 },
+    { data: avg, color: '#f0a36a', width: 2 },
   ];
 }
 function renderWeights(m) {
@@ -390,9 +437,8 @@ function renderWeights(m) {
   $('wDate').min = start || '';
   $('wImport').disabled = !start;
   $('wImport').title = start ? '' : '먼저 투약 시작일을 입력하세요';
-  const list = [...state.weights].reverse();
-  $('weightList').innerHTML = list.map(w => `<tr data-date="${w.date}"><td>${fmtDay(C.dn(w.date))}</td><td>${w.weight == null ? '-' : w.weight.toFixed(1)}</td><td>${esc(w.memo)}</td><td><button class="btn" data-act="del">삭제</button></td></tr>`).join('')
-    || '<tr><td colspan="4" class="empty">체중 기록이 없습니다.</td></tr>';
+  const rows = state.weights.map(w => ({ day: C.dn(w.date), html: `<tr data-date="${w.date}"><td>${fmtDay(C.dn(w.date))}</td><td>${w.weight == null ? '-' : w.weight.toFixed(1)}</td><td>${esc(w.memo)}</td><td><button class="btn" data-act="del">삭제</button></td></tr>` }));
+  $('weightList').innerHTML = monthFold('weightList', rows, '<thead><tr><th>날짜</th><th>체중</th><th>메모</th><th></th></tr></thead>', '체중 기록이 없습니다.');
 }
 renderers.push(renderWeights);
 $('wSave').addEventListener('click', () => {
@@ -461,8 +507,21 @@ $('resetAll').addEventListener('click', () => {
 });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNativeApp()) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+/* ===== 탭 ===== */
+function showTab(t) {
+  for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== t;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === t);
+  for (const c of Object.values(charts)) c.resize();
+  window.scrollTo(0, 0);
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+$('logSeg').addEventListener('click', e => {
+  const l = e.target.dataset.l; if (!l) return;
+  for (const b of $('logSeg').children) b.classList.toggle('on', b.dataset.l === l);
+  $('doseCard').hidden = l !== 'dose'; $('weightCard').hidden = l !== 'weight';
+});
+
 $('drugSeg').addEventListener('click', e => { const d = e.target.dataset.d; if (d && d !== state.drug) commit({ ...state, drug: d }); });
-$('unitSeg').addEventListener('click', e => { const u = e.target.dataset.u; if (u && u !== state.unit) commit({ ...state, unit: u }); });
 $('appVersion').textContent = `버전 ${APP_VERSION}${isNativeApp() ? ' (안드로이드 앱)' : ''}`;
 window.__g1 = { charts, get state() { return state; }, render };
 </script>

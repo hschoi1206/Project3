@@ -16,6 +16,7 @@ const mockState = () => {
   return { v: 1, drug: 'wegovy', unit: 'max', drugs: { wegovy: { start: '2026-09-27', weekday: 0, doses }, mounjaro: { start: null, weekday: null, doses: [] } }, weights: [] };
 };
 
+const tab = (page, t) => page.click(`#tabs button[data-tab="${t}"]`);
 function check(cond, msg) { if (!cond) { console.error('FAIL:', msg); process.exitCode = 1; throw new Error(msg); } console.log('ok -', msg); }
 
 async function pinch(page, sel, from, to) {
@@ -58,6 +59,12 @@ async function open(browser, state) {
     check((await page.locator('#kpiPos').innerText()).includes('6주차'), 'position card shows 6주차');
     check((await page.locator('body').innerText()).includes('추정 모델이며 실측 농도·의학적 조언이 아님. 용량 결정은 처방의와 상의.'), 'disclaimer present');
     check(!(await page.locator('#weightWrap').isVisible()), 'weight chart hidden without records');
+    const ends = await page.evaluate(() => { const c = window.__g1.charts.conc; return [c.data.datasets[0].data.at(-1).x, c.data.datasets[2].data.at(-1).x]; });
+    check(Math.abs(ends[0] - ends[1]) < 0.3, `projection reaches chart end (${ends.join(' / ')})`);
+    await tab(page, 'log');
+    const months = await page.locator('#doseList details.month').count(), opened = await page.locator('#doseList details.month[open]').count();
+    check(months === 3 && opened === 1, `dose list folded by month (${months} months, ${opened} open)`);
+    await tab(page, 'home');
     const before = await page.evaluate(() => ({ y: window.__g1.charts.conc.options.scales.y.ticks.stepSize, span: window.__g1.charts.conc.scales.x.max - window.__g1.charts.conc.scales.x.min }));
     await pinch(page, '#concCanvas', 60, 340);
     const after = await page.evaluate(() => ({ y: window.__g1.charts.conc.options.scales.y.ticks.stepSize, span: window.__g1.charts.conc.scales.x.max - window.__g1.charts.conc.scales.x.min }));
@@ -71,18 +78,20 @@ async function open(browser, state) {
       await page.click('#drugSeg button[data-d="mounjaro"]');
       const labels = await page.evaluate(() => window.__g1.charts.conc.$g1.decor.bands.map(b => b.label));
       check(labels.includes('15mg'), 'mounjaro bands include 15mg');
+      await tab(page, 'log');
       await page.fill('#planStart', '2026-09-27');
       await page.selectOption('#planWeekday', '0');
       await page.click('#fillStd');
       check(await page.locator('#doseList tr.dose').count() === 10, 'fill standard → 10 dose rows');
       await page.reload(); await page.waitForTimeout(200);
       check(await page.locator('#doseList tr.dose').count() === 10, 'doses persist after reload');
+      await tab(page, 'log');
       await page.click('#drugSeg button[data-d="wegovy"]');
       check(await page.locator('#doseList tr.dose').count() === 9, 'wegovy records untouched (9)');
       check(await page.locator('#doseList tr.miss').count() === 1, 'missed slot row shown');
       await page.click('#todayToggle');
       check(await page.locator('#doseList tr.dose').count() === 8, 'today toggle removes today dose');
-      await page.locator('#doseList tr.dose').last().locator('select').selectOption('1');
+      await page.locator('#doseList tr.dose').first().locator('select').selectOption('1');
       check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.at(-1).mg) === 1, 'dose mg edit saved');
       check(errors.length === 0, 'task7: no console errors ' + errors.join('|'));
       await ctx.close();
@@ -91,6 +100,7 @@ async function open(browser, state) {
     {
       const st = mockState(); st.drugs.wegovy.doses.push({ date: '2026-12-06', mg: 1 });
       const { page, ctx, errors } = await open(browser, st);
+      await tab(page, 'sim');
       check(await page.inputValue('#simBase') === '1', 'sim base defaults to last dose 1mg');
       await page.selectOption('#simGap', '1');
       const rows = await page.locator('#simTable tr[data-mg]').evaluateAll(trs => trs.map(t => [+t.dataset.mg, +t.dataset.rec]));
@@ -113,6 +123,7 @@ async function open(browser, state) {
       await page.waitForTimeout(300);
       check((await page.locator('#toast').innerText()).includes('투약 전 기록 1건 제외'), 'import toast reports excluded pre-start row');
       check(await page.locator('#weightWrap').isVisible(), 'weight chart visible after import');
+      await tab(page, 'log'); await page.click('#logSeg button[data-l="weight"]');
       await page.fill('#wDate', '2026-11-29'); await page.fill('#wValue', '88.4'); await page.click('#wSave');
       check(await page.locator('#weightList tr[data-date]').count() === 3, 'manual weight entry added (3 rows)');
       await page.fill('#wDate', '2026-09-01'); await page.fill('#wValue', '95'); await page.click('#wSave');
@@ -121,6 +132,7 @@ async function open(browser, state) {
       const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#wExport')]).catch(async e => { console.error('toast:', await page.locator('#toast').innerText()); throw e; });
       const text = require('fs').readFileSync(await dl.path(), 'utf8');
       check(text.startsWith('\uFEFFdate,weight_kg,waist_cm,memo') && text.includes('"아침, 공복"') && text.includes('💉위고비 0.5mg'), 'export is Project1 CSV with dose tags');
+      await tab(page, 'home');
       await pinch(page, '#concCanvas', 60, 300);
       const xs = await page.evaluate(() => [window.__g1.charts.conc.scales.x.min, window.__g1.charts.weight.scales.x.min, window.__g1.charts.conc.scales.x.max, window.__g1.charts.weight.scales.x.max]);
       check(Math.abs(xs[0] - xs[1]) < 1e-6 && Math.abs(xs[2] - xs[3]) < 1e-6, 'conc and weight x ranges linked');
@@ -147,6 +159,7 @@ async function open(browser, state) {
         check(await page.evaluate(() => fetch('manifest.json').then(r => r.json()).then(m => m.name)) === 'GLP-1 농도', 'manifest name');
         await page.evaluate(s => localStorage.setItem('glp1Sim.v1', JSON.stringify(s)), mockState()); await page.reload();
         await page.evaluate(() => { navigator.canShare = undefined; });
+        await page.click('#tabs button[data-tab="set"]');
         const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#bkExport')]);
         const file = await dl.path();
         page.once('dialog', d => d.accept('초기화'));
