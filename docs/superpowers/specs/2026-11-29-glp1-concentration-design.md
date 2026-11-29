@@ -148,8 +148,8 @@ README.md
 - 버전을 올릴 때 4곳을 함께 수정: `apk/package.json` version, `glp1/index.html` APP_VERSION, `glp1/sw.js` CACHE 번호, `CHANGELOG.md`
 
 ## 8. 프로님이 직접 해야 하는 일 (Claude가 대신 할 수 없음)
-- project3 저장소 Secrets에 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` 등록. 기존 앱과 같은 키(별칭 `weight`)를 쓸지 새 키를 쓸지 선택
-- GitHub Pages 활성화 (PWA 주소). 그 전에 `main` 브랜치 정리 필요
+- project3 저장소 Secrets에 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` 등록. **결정: 기존 앱과 같은 키(별칭 `weight`) 사용**
+- 구현이 `main`에 병합된 뒤 GitHub Pages 켜기: Settings → Pages → Source "Deploy from a branch" → Branch `main` / `(root)` → Save. PWA 주소는 `https://hschoi1206.github.io/project3/glp1/`
 
 ## 9. 구현 순서
 1. `core.js` 모델 + 기준값 테스트
