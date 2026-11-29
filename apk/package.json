@@ -1,0 +1,18 @@
+{
+  "name": "glp1-sim-apk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GLP-1 농도 앱을 안드로이드 APK로 감싸는 Capacitor 프로젝트",
+  "scripts": {
+    "copy-web": "rm -rf www && mkdir -p www && cp -r ../glp1/index.html ../glp1/core.js ../glp1/io.js ../glp1/chart.js ../glp1/vendor ../glp1/manifest.json ../glp1/icons www/"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}

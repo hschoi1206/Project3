@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.hschoi1206.glp1",
+  "appName": "GLP-1 농도",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#f4f6f9",
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
+}
