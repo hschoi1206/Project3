@@ -17,7 +17,7 @@ test('import merges same date: blank cells keep existing', () => {
 });
 test('wrong header rejected', () => assert.throws(() => IO.parseP1Csv('a,b\n1,2'), /형식이 아닙니다/));
 test('invalid rows skipped', () => assert.equal(IO.parseP1Csv('date,weight_kg,waist_cm,memo\n2026-02-30,90,,\nabc,1,,\n2026-03-01,x,,\n').skipped, 3));
-test('export round trip with Project1 header and dose-only row', () => {
+test('export round trip with weight CSV header and dose-only row', () => {
   const out = IO.exportP1Csv([{ date: '2026-09-28', weight: 92.1, waist: null, memo: '아침, 공복' }], 'wegovy',
     [{ date: '2026-09-27', mg: 0.25 }, { date: '2026-09-28', mg: 0.25 }]);
   assert.ok(out.startsWith('﻿date,weight_kg,waist_cm,memo\r\n'));

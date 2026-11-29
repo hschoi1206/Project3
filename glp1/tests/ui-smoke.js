@@ -117,7 +117,7 @@ async function open(browser, state) {
       check(errors.length === 0, 'task8: no console errors ' + errors.join('|'));
       await ctx.close();
     }
-    // Task 9: 체중 기록, Project1 CSV 불러오기, 연동 체중 차트
+    // Task 9: 체중 기록, CSV 불러오기, 연동 체중 차트
     {
       const { page, ctx, errors } = await open(browser, mockState());
       const csv = '\uFEFFdate,weight_kg,waist_cm,memo\r\n2026-09-20,93.0,,전\r\n2026-09-28,92.1,101.0,"아침, 공복"\r\n2026-10-05,91.5,,기록 | 💉위고비 0.25mg\r\n';
@@ -135,7 +135,7 @@ async function open(browser, state) {
       await page.evaluate(() => { navigator.canShare = undefined; }); // 헤드리스 공유 시트 대신 다운로드 경로 확인
       const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#wExport')]).catch(async e => { console.error('toast:', await page.locator('#toast').innerText()); throw e; });
       const text = require('fs').readFileSync(await dl.path(), 'utf8');
-      check(text.startsWith('\uFEFFdate,weight_kg,waist_cm,memo') && text.includes('"아침, 공복"') && text.includes('💉위고비 0.5mg'), 'export is Project1 CSV with dose tags');
+      check(text.startsWith('\uFEFFdate,weight_kg,waist_cm,memo') && text.includes('"아침, 공복"') && text.includes('💉위고비 0.5mg'), 'export is weight CSV with dose tags');
       await tab(page, 'home');
       await page.click('#viewSeg button[data-v="rel"]');
       check(await page.locator('#relCanvas').isVisible() && !(await page.locator('#concCanvas').isVisible()), 'relation view replaces time chart');

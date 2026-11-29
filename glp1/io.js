@@ -1,4 +1,4 @@
-// 저장 상태, Project1(체중앱) CSV 불러오기·내보내기, 투약 메모 태그, 백업.
+// 저장 상태, 체중 CSV 불러오기·내보내기, 투약 메모 태그, 백업.
 (function (root) {
   'use strict';
   const C = typeof module !== 'undefined' && module.exports ? require('./core.js') : root.G1Core;
@@ -19,7 +19,7 @@
     return i >= 0 ? m.slice(0, i) : m;
   }
 
-  /* ===== Project1 CSV (date,weight_kg,waist_cm,memo) — 규칙은 Project1 core.js와 같음 ===== */
+  /* ===== 체중 CSV (date,weight_kg,waist_cm,memo) ===== */
   const CSV_HEAD = ['date', 'weight_kg', 'waist_cm', 'memo'];
   const csvCell = v => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   function csvRows(text) {

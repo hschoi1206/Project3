@@ -4,7 +4,7 @@
 
 - 앱 ID: `io.github.hschoi1206.glp1`, 앱 이름: `GLP-1 농도`
 - 버전: `package.json`의 `version` (versionName으로 들어감)
-- 상단 상태바 겹침 방지: `capacitor.config.json`의 `adjustMarginsForEdgeToEdge: "auto"` + `res/values/styles.xml`·`app_colors.xml`로 상태바·내비게이션 바를 앱 배경색으로 (Project1 v1.0.1과 같은 방식)
+- 상단 상태바 겹침 방지: `capacitor.config.json`의 `adjustMarginsForEdgeToEdge: "auto"` + `res/values/styles.xml`·`app_colors.xml`로 상태바·내비게이션 바를 앱 배경색으로
 - 빌드: GitHub Actions `.github/workflows/android-apk.yml`
   - `glp1/`나 `apk/`가 바뀌어 push되면 단위 테스트 후 빌드를 확인합니다.
   - Actions 탭 → **Android APK** → **Run workflow**를 누르면 서명된 APK를 Release `v<버전>`에 올립니다.
