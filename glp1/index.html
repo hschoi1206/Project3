@@ -182,7 +182,7 @@ const SAMPLE = 0.25;
 function model() {
   const drug = state.drug, D = C.DRUGS[drug], plan = state.drugs[drug];
   const doses = IO.dosesAsDays(plan), tNow = nowDay(), today = C.dn(todayIso());
-  const startDay = plan.start ? C.dn(plan.start) : doses.length ? doses[0].day : today;
+  const startDay = plan.start ? C.firstDoseDay(plan.start, plan.weekday) : doses.length ? doses[0].day : today;
   const n = D.steps.length;
   const end = Math.max(today + 56, startDay + n * 28);
   const std = C.standardDoses(drug, startDay, end);
@@ -319,6 +319,16 @@ const LABEL_GUIDE = {
 };
 const sim = { drug: null, base: null, gap: 1, checked: null };
 let simChart, simLink;
+// 시뮬레이션 결과는 기록과 무관하므로 입력 조합별로 한 번만 계산
+const simCache = new Map();
+function simRun(drug, base, gap, mg) {
+  const key = `${drug}|${base}|${gap}|${mg}`;
+  if (!simCache.has(key)) {
+    const s = C.simulateResume(drug, { baseMg: base, gapWeeks: gap, resumeMg: mg });
+    simCache.set(key, { mg, s, stats: C.resumeStats(drug, s) });
+  }
+  return simCache.get(key);
+}
 const stepDown = (steps, mg) => steps[Math.max(0, steps.indexOf(mg) - 1)];
 function simDefaults(steps, base) { return [...new Set([base, stepDown(steps, base), steps[0]])]; }
 function renderSim(m) {
@@ -331,7 +341,7 @@ function renderSim(m) {
   const opts = steps.filter(s => s <= sim.base);
   $('simDoses').innerHTML = '재개 용량: ' + opts.map(s => `<label><input type="checkbox" value="${s}"${sim.checked.includes(s) ? ' checked' : ''}> ${s}mg</label>`).join('');
   const maxMg = steps.at(-1), list = opts.filter(s => sim.checked.includes(s)).reverse();
-  const runs = list.map(mg => ({ mg, s: C.simulateResume(drug, { baseMg: sim.base, gapWeeks: sim.gap, resumeMg: mg }) }));
+  const runs = list.map(mg => simRun(drug, sim.base, sim.gap, mg));
   const resumeDay = 7 * (sim.gap + 1), lo = -14, hi = resumeDay + 84;
   const ctrl = C.controlDoses(drug, sim.base);
   const ds = [{ data: curve(drug, ctrl, lo, hi, maxMg), color: '#b5bcc6', dash: [5, 4], width: 1.4 }];
@@ -346,7 +356,7 @@ function renderSim(m) {
   $('simLeg').innerHTML = `<span><i style="border-color:#b5bcc6;border-top-style:dashed"></i>단약 안 함 (${sim.base}mg 계속)</span>` +
     runs.map((r, i) => `<span><i style="border-color:${SIM_COLORS[i % SIM_COLORS.length]}"></i>${r.mg}mg 재개</span>`).join('') + '<span>빨간 점선 = 재개일</span>';
   $('simTable').innerHTML = runs.map((r, i) => {
-    const st = C.resumeStats(drug, r.s);
+    const st = r.stats;
     return `<tr data-mg="${r.mg}" data-rec="${st.recoveryWeeks ?? 999}"><td><span style="color:${SIM_COLORS[i % SIM_COLORS.length]}">●</span> ${r.mg}mg</td><td>${p1(st.troughPct)}%</td><td>${p1(st.firstPeakPct)}%</td><td>${st.recoveryWeeks == null ? '16주 내 미회복' : st.recoveryWeeks + '주'}</td></tr>`;
   }).join('') || '<tr><td colspan="4" class="empty">재개 용량을 하나 이상 고르세요.</td></tr>';
   $('labelGuide').innerHTML = '<ul style="margin:0 0 4px;padding-left:18px">' + LABEL_GUIDE[drug].map(t => `<li>${t}</li>`).join('') + '</ul>';
@@ -407,7 +417,7 @@ $('wImport').addEventListener('click', () => {
 $('weightFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const r = IO.importWeights(state.weights, await f.text(), state.drugs[state.drug].start);
+    const r = IO.importWeights(state.weights, IO.decodeText(new Uint8Array(await f.arrayBuffer())), state.drugs[state.drug].start);
     commit({ ...state, weights: r.weights });
     toast(`${r.added}건 추가${r.excludedBefore ? ` · 투약 전 기록 ${r.excludedBefore}건 제외` : ''}${r.skipped ? ` · 잘못된 행 ${r.skipped}건` : ''}`);
   } catch (err) { toast(err.message); }

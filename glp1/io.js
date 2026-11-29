@@ -42,6 +42,11 @@
     const v = Number(t);
     return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 10) / 10 : undefined;
   }
+  // 파일 바이트 → 문자열. UTF-8이 아니면 한국어 엑셀 기본 CSV(CP949/EUC-KR)로 읽는다
+  function decodeText(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { return new TextDecoder('euc-kr').decode(bytes); }
+  }
   function parseP1Csv(text) {
     const rows = csvRows(String(text).replace(/^﻿/, ''));
     if (!rows.length || rows[0].map(h => h.trim()).join(',') !== CSV_HEAD.join(',')) throw new Error('체중 기록 CSV 형식이 아닙니다');
@@ -101,7 +106,8 @@
     const m = new Map();
     for (const w of Array.isArray(raw.weights) ? raw.weights : []) {
       if (!w || !validIso(w.date)) continue;
-      const weight = typeof w.weight === 'number' ? w.weight : null, waist = typeof w.waist === 'number' ? w.waist : null, memo = typeof w.memo === 'string' ? w.memo : '';
+      const inR = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : null);
+      const weight = inR(w.weight, 20, 400), waist = inR(w.waist, 30, 250), memo = typeof w.memo === 'string' ? w.memo : '';
       if (weight == null && waist == null && !memo) continue;
       m.set(w.date, { date: w.date, weight, waist, memo });
     }
@@ -112,7 +118,7 @@
   function fromBackup(text) {
     let o;
     try { o = JSON.parse(text); } catch { o = null; }
-    if (!o || o.app !== 'glp1Sim') throw new Error('이 앱의 백업 파일이 아닙니다');
+    if (!o || o.app !== 'glp1Sim' || !o.state || typeof o.state !== 'object') throw new Error('이 앱의 백업 파일이 아닙니다');
     return normalizeState(o.state);
   }
   function loadState(storage) {
@@ -147,8 +153,7 @@
   function fillStandard(state, drug, todayIso) {
     const s = clone(state), p = s.drugs[drug];
     if (!p.start) return s;
-    let d = C.dn(p.start);
-    if (p.weekday != null) while (new Date(d * 86400000).getUTCDay() !== p.weekday) d++;
+    let d = C.firstDoseDay(p.start, p.weekday);
     const have = new Set(p.doses.map(x => x.date));
     for (let i = 0; d <= C.dn(todayIso); i++, d += 7) {
       const iso = C.isoOf(d);
@@ -179,7 +184,7 @@
   }
   const dosesAsDays = plan => plan.doses.map(d => ({ day: C.dn(d.date), mg: d.mg }));
 
-  const G1IO = { KEY, emptyState, DOSE_TAG, doseTag, stripDoseTag, parseP1Csv, importWeights, exportP1Csv,
+  const G1IO = { KEY, emptyState, decodeText, DOSE_TAG, doseTag, stripDoseTag, parseP1Csv, importWeights, exportP1Csv,
     normalizeState, toBackup, fromBackup, loadState, saveState,
     setPlan, upsertDose, removeDose, fillStandard, toggleToday, upsertWeight, removeWeight, dosesAsDays };
   root.G1IO = G1IO;

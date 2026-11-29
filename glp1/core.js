@@ -32,11 +32,17 @@
     return s;
   }
   const ssAvg = (drug, mg) => mg / pk(drug).ke / 168;
+  // 구간 [t−7, t)의 평균 농도. 투여별 농도식을 닫힌 형태로 적분 (O(투여 수))
   function weekAvg(drug, doses, t) {
-    const n = 7 * 96, dt = 7 / n;
+    const { ke, ka } = pk(drug), k = ka / (ka - ke);
     let s = 0;
-    for (let i = 0; i < n; i++) s += concAt(drug, doses, t - 7 + (i + 0.5) * dt);
-    return s / n;
+    for (const d of doses) {
+      const b = (t - d.day) * 24;
+      if (b <= 0) continue;
+      const a = Math.max(0, b - 168);
+      s += d.mg * k * ((Math.exp(-ke * a) - Math.exp(-ke * b)) / ke - (Math.exp(-ka * a) - Math.exp(-ka * b)) / ka);
+    }
+    return s / 168;
   }
   const pct = (drug, raw, baseMg) => raw / ssAvg(drug, baseMg) * 100;
 
@@ -49,18 +55,26 @@
   }
   const byDay = doses => [...doses].sort((a, b) => a.day - b.day);
 
-  // 내 최근 7일 평균과 같거나 큰 값이 되는 표준 경로의 첫 시점
+  // 내 최근 7일 평균의 표준 경로상 위치. 같은 날 표준값과 ±0.5% 이내면 오늘 그 자리(유지 단계 포함),
+  // 아니면 내 값 이상이 되는 표준 경로의 첫 시점. 끝까지 없으면 beyond(최대 유지용량 이상)
   function positionOnStandard(drug, doses, startDay, today) {
     if (!doses.length) return null;
     const mine = weekAvg(drug, doses, today);
     if (!(mine > 0)) return null;
-    const end = startDay + stepsOf(drug).length * 28 + 56;
+    const end = Math.max(startDay + stepsOf(drug).length * 28 + 56, today);
     const std = standardDoses(drug, startDay, end);
     const wk = day => Math.floor((day - startDay) / 7) + 1;
+    if (today >= startDay && Math.abs(weekAvg(drug, std, today) - mine) <= 0.005 * mine) return { day: today, week: wk(today) };
     for (let t = startDay + 0.25; t <= end; t += 0.25) {
       if (weekAvg(drug, std, t) >= mine) return { day: t, week: wk(t) };
     }
     return { day: end, week: wk(end), beyond: true };
+  }
+  // 시작일 당일 또는 그 이후 첫 투약 요일 (요일 미지정이면 시작일)
+  function firstDoseDay(startIso, weekday) {
+    let d = dn(startIso);
+    if (weekday != null) while (new Date(d * DAY).getUTCDay() !== weekday) d++;
+    return d;
   }
 
   // 연속 투약 간격이 11일 이상이면 이전 투약 +7, +14 … (다음 투약 3일 전까지) 자리를 누락으로 본다
@@ -116,7 +130,7 @@
   }
 
   /* ===== 눈금 ===== */
-  const PCT_STEPS = [1, 2.5, 5, 10, 20], PCT_MINOR = { 1: 0.2, 2.5: 0.5, 5: 1, 10: 2, 20: 5 };
+  const PCT_STEPS = [1, 2.5, 5, 10, 20, 50, 100, 200], PCT_MINOR = { 1: 0.2, 2.5: 0.5, 5: 1, 10: 2, 20: 5, 50: 10, 100: 20, 200: 50 };
   const KG_STEPS = [0.1, 0.2, 0.5, 1, 2, 5], KG_MINOR = { 0.1: 0.02, 0.2: 0.05, 0.5: 0.1, 1: 0.2, 2: 0.5, 5: 1 };
   const EPS = 1e-9;
   // (hi−lo)/간격이 8 이하가 되는 가장 작은 간격 (spec 예시 12–31% → 2.5%)
@@ -137,7 +151,7 @@
   const dayTicks = span => (span > 84 ? { step: 28, minor: 7 } : span > 14 ? { step: 7, minor: 1 } : { step: 1, minor: null });
 
   const G1Core = { DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct,
-    stdMgAt, standardDoses, positionOnStandard, missedSlots, nextDoseDay,
+    stdMgAt, standardDoses, positionOnStandard, firstDoseDay, missedSlots, nextDoseDay,
     simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;
   if (typeof module !== 'undefined' && module.exports) module.exports = G1Core;

@@ -53,6 +53,9 @@ jobs:
         run: |
           npx cap add android
           sed -i -E "s/versionName \"[^\"]+\"/versionName \"$APP_VERSION\"/" android/app/build.gradle
+          # 건강 기록이 Google 자동 백업으로 기기 밖에 나가지 않게 한다 (옮길 때는 앱의 백업 파일 사용)
+          sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
+          grep -n 'allowBackup="false"' android/app/src/main/AndroidManifest.xml
           grep -nE "versionCode|versionName|applicationId" android/app/build.gradle
           cp -r res/* android/app/src/main/res/
           npx cap sync android

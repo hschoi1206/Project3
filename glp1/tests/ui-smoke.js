@@ -159,6 +159,33 @@ async function open(browser, state) {
         await ctx.close();
       } finally { srv.close(); }
     }
+    // Final review fixes: 월요일 시작 + 일요일 투약 정렬, 2년 기록 렌더 시간, CP949 CSV
+    {
+      const st = mockState();
+      st.drugs.wegovy = { start: '2026-09-28', weekday: 0, doses: [] };
+      const d0 = Date.UTC(2026, 9, 4) / 864e5, mg = i => (i < 4 ? 0.25 : i < 8 ? 0.5 : 1);
+      for (let i = 0; i < 9; i++) st.drugs.wegovy.doses.push({ date: new Date((d0 + i * 7) * 864e5).toISOString().slice(0, 10), mg: mg(i) });
+      const { page, ctx, errors } = await open(browser, st);
+      const [mine, std, pos] = await Promise.all(['#kpiMine', '#kpiStd', '#kpiPos'].map(s => page.locator(s).innerText()));
+      check(mine === std && pos.startsWith('9주차'), `on-schedule Monday-start user matches standard (${mine} / ${std} / ${pos})`);
+      const csv = Buffer.concat([Buffer.from('date,weight_kg,waist_cm,memo\r\n2026-10-05,90.0,,'), Buffer.from([190, 198, 196, 167]), Buffer.from('\r\n')]);
+      await page.setInputFiles('#weightFile', { name: 'excel.csv', mimeType: 'text/csv', buffer: csv });
+      await page.waitForTimeout(200);
+      check(await page.evaluate(() => window.__g1.state.weights[0]?.memo) === '아침', 'CP949 CSV memo decoded');
+      check(errors.length === 0, 'fixes: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
+    {
+      const st = mockState(), day0 = Date.UTC(2024, 11, 1) / 864e5, iso = d => new Date(d * 864e5).toISOString().slice(0, 10);
+      st.drugs.wegovy = { start: iso(day0), weekday: 0, doses: Array.from({ length: 104 }, (_, i) => ({ date: iso(day0 + i * 7), mg: i < 16 ? [0.25, 0.5, 1, 1.7][i >> 2] : 2.4 })) };
+      st.weights = Array.from({ length: 726 }, (_, i) => ({ date: iso(day0 + i), weight: 95 - i * 0.02, waist: null, memo: '' }));
+      const { page, ctx, errors } = await open(browser, st);
+      const ms = await page.evaluate(() => { const t = performance.now(); for (let i = 0; i < 3; i++) window.__g1.render(); return (performance.now() - t) / 3; });
+      check(ms < 400, `2-year history render ${ms.toFixed(0)}ms < 400ms`);
+      check(!(await page.locator('#kpiPos').innerText()).includes('최대 용량 이상'), 'long-term label user is not shown as beyond max');
+      check(errors.length === 0, 'long history: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
     if (!process.exitCode) console.log('OK');
   } catch (e) { if (!process.exitCode) { console.error(e); process.exitCode = 1; } }
   finally { await browser.close(); }
