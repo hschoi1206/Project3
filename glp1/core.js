@@ -32,18 +32,19 @@
     return s;
   }
   const ssAvg = (drug, mg) => mg / pk(drug).ke / 168;
-  // 구간 [t−7, t)의 평균 농도. 투여별 농도식을 닫힌 형태로 적분 (O(투여 수))
-  function weekAvg(drug, doses, t) {
-    const { ke, ka } = pk(drug), k = ka / (ka - ke);
+  // 구간 [t−days, t)의 평균 농도. 투여별 농도식을 닫힌 형태로 적분 (O(투여 수))
+  function windowAvg(drug, doses, t, days) {
+    const { ke, ka } = pk(drug), k = ka / (ka - ke), W = days * 24;
     let s = 0;
     for (const d of doses) {
       const b = (t - d.day) * 24;
       if (b <= 0) continue;
-      const a = Math.max(0, b - 168);
+      const a = Math.max(0, b - W);
       s += d.mg * k * ((Math.exp(-ke * a) - Math.exp(-ke * b)) / ke - (Math.exp(-ka * a) - Math.exp(-ka * b)) / ka);
     }
-    return s / 168;
+    return s / W;
   }
+  const weekAvg = (drug, doses, t) => windowAvg(drug, doses, t, 7);
   // 체내 잔존량(mg) = 모델값 × 피하 흡수율 F
   const toMg = (drug, raw) => raw * DRUGS[drug].F;
   const pct = (drug, raw, baseMg) => raw / ssAvg(drug, baseMg) * 100;
@@ -164,7 +165,43 @@
     return out;
   }
 
-  const G1Core = { weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
+  /* ===== 감량(테이퍼링) =====
+   * 단계 = { mg, interval(일), count }. 마지막 단계는 count 없이 horizon까지 계속 */
+  function expandTaper(stages, firstDay, horizon) {
+    const out = [];
+    let day = firstDay;
+    stages.forEach((st, i) => {
+      const last = i === stages.length - 1;
+      if (!(st.interval >= 1)) throw new Error('간격은 1일 이상');
+      if (!last && !(st.count >= 1)) throw new Error('횟수는 1회 이상');
+      for (let n = 0; last ? day <= horizon : n < st.count; n++, day += st.interval) out.push({ day, mg: st.mg });
+    });
+    return out;
+  }
+  // 한 용량을 일정 간격으로 계속 맞았을 때의 안정 상태: 주평균·투약 직전 최저·최고 (mg, 흡수율 반영)
+  function cycleLevels(drug, mg, interval) {
+    const { ke, ka } = pk(drug), k = ka / (ka - ke), tau = interval * 24;
+    const c = h => mg * k * (Math.exp(-ke * h) / (1 - Math.exp(-ke * tau)) - Math.exp(-ka * h) / (1 - Math.exp(-ka * tau)));
+    let peak = 0;
+    for (let h = 0.5; h <= tau; h += 0.5) peak = Math.max(peak, c(h));
+    return { avg: toMg(drug, mg / (ke * tau)), trough: toMg(drug, c(tau)), peak: toMg(drug, peak) };
+  }
+  // 오늘까지 기록(hist) 뒤에 감량 계획을 이어 붙인 결과. 도달 = 마지막 단계 간격만큼의 평균이 최종 수준 ±5% 안에 든 시점
+  function taperResult(drug, hist, stages, firstDay, currentMg) {
+    const finite = stages.slice(0, -1).reduce((a, st) => a + st.interval * st.count, 0);
+    const horizon = firstDay + finite + 7 * 20;
+    const doses = expandTaper(stages, firstDay, horizon);
+    const lastSt = stages.at(-1), final = cycleLevels(drug, lastSt.mg, lastSt.interval);
+    const current = cycleLevels(drug, currentMg, 7);
+    const all = hist.filter(d => d.day < firstDay).concat(doses);
+    let reachWeeks = null;
+    for (let t = firstDay + 0.5; t <= horizon; t += 0.5) {
+      if (Math.abs(toMg(drug, windowAvg(drug, all, t, lastSt.interval)) - final.avg) <= 0.05 * final.avg) { reachWeeks = Math.round((t - firstDay) / 7 * 10) / 10; break; }
+    }
+    return { doses, all, final, current, pctOfCurrent: Math.round(final.avg / current.avg * 100), reachWeeks, horizon, finiteEnd: firstDay + finite };
+  }
+
+  const G1Core = { windowAvg, expandTaper, cycleLevels, taperResult, weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
     stdMgAt, standardDoses, positionOnStandard, firstDoseDay, missedSlots, nextDoseDay,
     simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;

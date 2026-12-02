@@ -223,6 +223,30 @@ async function open(browser, state) {
       check(errors.length === 0, 'long history: no console errors ' + errors.join('|'));
       await ctx.close();
     }
+    // 감량(테이퍼링) 시뮬레이션: 1.0mg 매주 20회 맞은 기록에서 출발
+    {
+      const st = mockState(), d0 = Date.UTC(2026, 6, 19) / 864e5, iso = d => new Date(d * 864e5).toISOString().slice(0, 10);
+      st.drugs.wegovy = { start: iso(d0), weekday: 0, doses: Array.from({ length: 20 }, (_, i) => ({ date: iso(d0 + i * 7), mg: 1 })) };
+      const { page, ctx, errors } = await open(browser, st);
+      await tab(page, 'sim');
+      await page.click('#simSeg button[data-s="taper"]');
+      check(await page.locator('#taperCard').isVisible() && !(await page.locator('#simCard').isVisible()), 'taper view replaces resume view');
+      const pcts = await page.locator('#taperTable tr[data-pct]').evaluateAll(trs => trs.map(t => +t.dataset.pct));
+      check(JSON.stringify(pcts) === '[88,78,70]', `default preset: interval 8/9/10 days → 88/78/70% (7/8, 7/9, 7/10) (${pcts})`);
+      check((await page.locator('#taperDates').innerText()).includes('12/6'), 'dose dates start at next scheduled dose (12/6)');
+      check((await page.locator('#taperCard').innerText()).includes('라벨에 없는 사용법'), 'off-label warning shown');
+      await page.click('#taperPresets button[data-p="down"]');
+      const p2 = await page.locator('#taperTable tr[data-pct]').evaluateAll(trs => trs.map(t => +t.dataset.pct));
+      check(p2[0] === 50, `dose-down preset: 0.5mg weekly → 50% (${p2})`);
+      const before = await page.locator('#taperScen [data-sc="0"] tr.stage').count();
+      await page.click('#taperScen [data-sc="0"] button[data-act="addStage"]');
+      check(await page.locator('#taperScen [data-sc="0"] tr.stage').count() === before + 1, 'add a stage to scenario 1');
+      await page.locator('#taperScen [data-sc="0"] tr.stage').last().locator('input[data-f="interval"]').fill('14');
+      await page.locator('#taperScen [data-sc="0"] tr.stage').last().locator('input[data-f="interval"]').dispatchEvent('change');
+      check(await page.evaluate(() => window.__g1.charts.taper.data.datasets.length) >= 2, 'taper chart drawn with baseline + scenarios');
+      check(errors.length === 0, 'taper: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
     if (!process.exitCode) console.log('OK');
   } catch (e) { if (!process.exitCode) { console.error(e); process.exitCode = 1; } }
   finally { await browser.close(); }

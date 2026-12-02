@@ -1,6 +1,6 @@
 {
   "name": "glp1-sim-apk",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "private": true,
   "description": "GLP-1 농도 앱을 안드로이드 APK로 감싸는 Capacitor 프로젝트",
   "scripts": {

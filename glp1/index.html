@@ -132,6 +132,21 @@ nav button.on svg{stroke:var(--blue)}
 
   <!-- 시뮬레이션 -->
   <div class="page" data-page="sim" hidden>
+    <div class="seg" id="simSeg" style="margin-bottom:10px"><button data-s="resume" class="on">단약·재개</button><button data-s="taper">감량</button></div>
+    <section class="card" id="taperCard" hidden>
+      <h2>감량(테이퍼링) 시뮬레이션</h2>
+      <div class="hint" id="taperHint"></div>
+      <div class="warn">⚠️ 간격 늘리기·용량 내리기는 라벨에 없는 사용법입니다. 실제 변경은 반드시 처방의와 상의하세요.</div>
+      <div class="row" id="taperPresets" style="justify-content:flex-start;margin:6px 0">
+        <button class="btn" data-p="interval">간격 늘리기 비교</button><button class="btn" data-p="down">용량 내리기 비교</button>
+      </div>
+      <div id="taperScen"></div>
+      <div class="chartbox" style="height:240px;margin-top:8px"><canvas id="taperCanvas"></canvas></div>
+      <div class="leg" id="taperLeg"></div>
+      <table style="margin-top:6px"><thead><tr><th>시나리오</th><th>안정 후 주평균</th><th>최저 / 최고</th><th>도달</th></tr></thead><tbody id="taperTable"></tbody></table>
+      <div id="taperDates" style="font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6"></div>
+      <div class="hint">단계 = 용량 · 간격(일) · 횟수. 마지막 단계는 이후 계속 유지한다고 가정. "안정 후"는 마지막 단계를 계속 맞았을 때, "도달"은 첫 변경 투약일부터 그 수준(±5%)에 들어설 때까지.</div>
+    </section>
     <section class="card" id="simCard">
       <h2>단약·재개 시뮬레이션</h2>
       <div class="row" style="justify-content:flex-start;margin-bottom:6px">
@@ -194,7 +209,7 @@ nav button.on svg{stroke:var(--blue)}
 <script>
 'use strict';
 const C = G1Core, IO = G1IO;
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.1.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
@@ -584,6 +599,85 @@ function renderRelation(m) {
   relChart.$plateau = plateau; relChart.update('none');
 }
 renderers.push(renderRelation);
+
+/* ===== 감량(테이퍼링) 시뮬레이션 ===== */
+const TAPER_COLORS = ['#7aa7ff', '#f0a36a', '#b49cff'];
+const taper = { key: null, scen: [] };
+function taperPreset(kind, steps, mg) {
+  const down = stepDown(steps, mg);
+  return kind === 'down'
+    ? [[{ mg: down, interval: 7 }], [{ mg, interval: 10, count: 4 }, { mg: down, interval: 10 }], [{ mg, interval: 14 }]]
+    : [8, 9, 10].map(iv => [{ mg, interval: iv }]);
+}
+function renderTaper(m) {
+  if ($('taperCard').hidden) return;
+  const { drug, D } = m, steps = D.steps, mg = m.lastMg;
+  const key = `${drug}|${mg}`;
+  if (taper.key !== key) { taper.key = key; taper.scen = taperPreset('interval', steps, mg); }
+  const firstDay = m.doses.length ? C.nextDoseDay(m.doses, m.today) : m.today;
+  const results = taper.scen.map(sc => C.taperResult(drug, m.doses, sc, firstDay, mg));
+  const base = C.taperResult(drug, m.doses, [{ mg, interval: 7 }], firstDay, mg);
+  $('taperHint').textContent = `출발: 오늘까지의 투약 기록. 현재 ${mg}mg·7일 간격 유지 시 주평균 ${mg2(base.final.avg)}. 첫 변경 투약일 ${fmtDay(firstDay)}.`;
+  const stOpt = v => steps.map(s => `<option value="${s}"${s === v ? ' selected' : ''}>${s}mg</option>`).join('');
+  $('taperScen').innerHTML = taper.scen.map((sc, i) => `<div data-sc="${i}" style="border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:6px">
+    <div class="row"><b style="font-size:13px"><span style="color:${TAPER_COLORS[i]}">●</span> 시나리오 ${i + 1}</b>
+      <span>${taper.scen.length > 1 ? '<button class="btn" data-act="delScen">삭제</button>' : ''}</span></div>
+    <table><thead><tr><th>용량</th><th>간격</th><th>횟수</th><th></th></tr></thead><tbody>${sc.map((st, j) => `<tr class="stage" data-st="${j}">
+      <td><select data-f="mg">${stOpt(st.mg)}</select></td>
+      <td><input type="number" data-f="interval" min="1" max="28" value="${st.interval}" style="width:58px"> 일</td>
+      <td>${j === sc.length - 1 ? '계속' : `<input type="number" data-f="count" min="1" max="26" value="${st.count}" style="width:52px"> 회`}</td>
+      <td>${sc.length > 1 ? '<button class="btn" data-act="delStage">✕</button>' : ''}</td></tr>`).join('')}</tbody></table>
+    <button class="btn" data-act="addStage" style="margin-top:4px">단계 추가</button></div>`).join('')
+    + (taper.scen.length < 3 ? '<button class="btn" data-act="addScen">시나리오 추가</button>' : '');
+  const end = Math.max(firstDay + 56, ...results.map(r => r.finiteEnd + 56)), lo = firstDay - 28;
+  const ds = [{ data: curve(drug, base.all, lo, end), color: '#7d8d96', dash: [5, 4], width: 1.4 }];
+  results.forEach((r, i) => ds.push({ data: curve(drug, r.all, firstDay, end), color: TAPER_COLORS[i], width: 1.8 }));
+  const decor = { today: m.tNow, todayLabel: true };
+  if (!taperChart) {
+    taperChart = G1Chart.series($('taperCanvas'), { kind: 'mg', datasets: ds, decor, anchor: firstDay });
+    charts.taper = taperChart.chart;
+    taperLink = G1Chart.link([taperChart], { fullMin: lo, fullMax: end });
+  } else { taperChart.update(ds, decor, firstDay); taperLink.setFull(lo, end, false); }
+  $('taperLeg').innerHTML = `<span><i style="border-color:#7d8d96;border-top-style:dashed"></i>현재대로 유지 (${mg}mg·7일)</span>` +
+    results.map((_, i) => `<span><i style="border-color:${TAPER_COLORS[i]}"></i>시나리오 ${i + 1}</span>`).join('');
+  $('taperTable').innerHTML = results.map((r, i) => `<tr data-pct="${r.pctOfCurrent}"><td><span style="color:${TAPER_COLORS[i]}">●</span> ${i + 1}</td>
+    <td>${mg2(r.final.avg)} <span style="color:var(--sub)">(${r.pctOfCurrent}%)</span></td><td>${mg2(r.final.trough)} / ${mg2(r.final.peak)}</td>
+    <td>${r.reachWeeks == null ? '-' : r.reachWeeks + '주'}</td></tr>`).join('');
+  $('taperDates').innerHTML = results.map((r, i) => {
+    const ds8 = r.doses.slice(0, 8).map(d => `${fmtDay(d.day)} ${d.mg}mg`).join(' → ');
+    return `<div><span style="color:${TAPER_COLORS[i]}">●</span> 투약일: ${ds8}${r.doses.length > 8 ? ' …' : ''}</div>`;
+  }).join('');
+}
+let taperChart, taperLink;
+renderers.push(renderTaper);
+function readTaper() {
+  taper.scen = [...$('taperScen').querySelectorAll('[data-sc]')].map(box => [...box.querySelectorAll('tr.stage')].map((tr, j, all) => {
+    const st = { mg: +tr.querySelector('[data-f=mg]').value, interval: Math.min(28, Math.max(1, Math.round(+tr.querySelector('[data-f=interval]').value || 7))) };
+    if (j < all.length - 1) st.count = Math.min(26, Math.max(1, Math.round(+tr.querySelector('[data-f=count]').value || 1)));
+    return st;
+  }));
+}
+$('taperScen').addEventListener('change', () => { readTaper(); render(); });
+$('taperScen').addEventListener('click', e => {
+  const act = e.target.dataset.act; if (!act) return;
+  readTaper();
+  const box = e.target.closest('[data-sc]'), i = box ? +box.dataset.sc : -1;
+  if (act === 'addScen' && taper.scen.length < 3) taper.scen.push(JSON.parse(JSON.stringify(taper.scen.at(-1))));
+  if (act === 'delScen') taper.scen.splice(i, 1);
+  if (act === 'addStage') { const sc = taper.scen[i], last = sc.at(-1); last.count = 4; sc.push({ mg: last.mg, interval: last.interval }); }
+  if (act === 'delStage') { const sc = taper.scen[i]; sc.splice(+e.target.closest('tr.stage').dataset.st, 1); delete sc.at(-1).count; }
+  render();
+});
+$('taperPresets').addEventListener('click', e => {
+  const p = e.target.dataset.p; if (!p) return;
+  const m = model(); taper.scen = taperPreset(p, m.D.steps, m.lastMg); render();
+});
+$('simSeg').addEventListener('click', e => {
+  const k = e.target.dataset.s; if (!k) return;
+  for (const b of $('simSeg').children) b.classList.toggle('on', b.dataset.s === k);
+  $('taperCard').hidden = k !== 'taper'; $('simCard').hidden = $('guideCard').hidden = k === 'taper';
+  render(); for (const c of Object.values(charts)) c.resize();
+});
 
 /* ===== 탭 ===== */
 function showTab(t) {

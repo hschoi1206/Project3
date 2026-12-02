@@ -1,6 +1,6 @@
 // 오프라인 캐시: 캐시 우선으로 즉시 표시하고, 온라인이면 백그라운드에서 최신본으로 갱신.
 // 앱을 수정해 배포할 때는 CACHE 이름의 숫자를 올린다.
-const CACHE = 'glp1-sim-v6';
+const CACHE = 'glp1-sim-v7';
 const ASSETS = ['./', './index.html', './core.js', './io.js', './chart.js', './vendor/chart.umd.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 self.addEventListener('install', e => {
