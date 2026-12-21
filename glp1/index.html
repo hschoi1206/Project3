@@ -60,6 +60,11 @@ nav button.on{color:var(--ink)}
 nav button.on svg{stroke:var(--blue)}
 .toast{position:fixed;left:50%;bottom:calc(var(--nav) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--raise);border:1px solid var(--line);color:var(--ink);padding:9px 16px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
+.toast.act{pointer-events:auto}
+.toast button{margin-left:10px;border:0;background:none;color:var(--blue);font:inherit;font-weight:700;padding:0}
+#doseList td.dt input{display:block;width:100%;box-sizing:border-box}
+#doseList td.dt input[type=time]{margin-top:4px}
+#doseList input.unset{color:var(--sub);border-style:dashed}
 </style>
 </head>
 <body>
@@ -109,8 +114,13 @@ nav button.on svg{stroke:var(--blue)}
         <button class="btn" id="fillStd">표준 일정으로 채우기</button>
         <button class="btn" id="addDose">회차 추가</button>
       </div>
+      <div class="row" id="bulkTime" style="justify-content:flex-start;margin-bottom:6px" hidden>
+        <span id="bulkTimeCount" style="font-size:13px;color:var(--sub)"></span>
+        <input type="time" id="bulkTimeVal" aria-label="일괄 적용 시각">
+        <button class="btn" id="bulkTimeApply">모두 적용</button>
+      </div>
       <div id="doseList"></div>
-      <div class="hint">표준 일정 채우기는 시작일부터 오늘까지 비어 있는 주만 라벨 증량표 용량으로 채웁니다. 실제로 맞은 대로 날짜·용량을 고치세요.</div>
+      <div class="hint">표준 일정 채우기는 시작일부터 오늘까지 비어 있는 주만 라벨 증량표 용량으로 채웁니다. 실제로 맞은 대로 날짜·시각·용량을 고치세요. 시각을 비워 두면 00:00으로 계산합니다.</div>
     </section>
     <section class="card" id="weightCard" hidden>
       <h2>체중 기록</h2>
@@ -209,45 +219,58 @@ nav button.on svg{stroke:var(--blue)}
 <script>
 'use strict';
 const C = G1Core, IO = G1IO;
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
 const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
-const nowDay = () => { const t = new Date(); return C.dn(todayIso()) + (t.getHours() * 60 + t.getMinutes()) / 1440; };
+const nowHHMM = () => { const t = new Date(); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+const nowDay = () => C.dn(todayIso()) + C.timeFrac(nowHHMM());
 const WK = '일월화수목금토';
 const fmtDay = d => { const s = C.isoOf(d); return `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${WK[new Date(d * 864e5).getUTCDay()]})`; };
 const p1 = v => (Math.round(v * 10) / 10).toFixed(1);
 let toastTimer;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
+// action = { label, run }: 알림 안의 버튼 (예: 되돌리기). 버튼이 있으면 5초 표시
+function toast(msg, action) {
+  const t = $('toast'); t.textContent = msg;
+  t.classList.toggle('act', !!action);
+  if (action) {
+    const b = document.createElement('button'); b.textContent = action.label;
+    b.addEventListener('click', () => { t.classList.remove('show', 'act'); action.run(); });
+    t.appendChild(b);
+  }
+  t.classList.add('show'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show', 'act'), action ? 5000 : 2600);
+}
 
 let state = IO.loadState(localStorage);
 function commit(next) { state = next; IO.saveState(localStorage, state); render(); }
 
 const charts = {};
 let conc, wchart, linker;
-const SAMPLE = 0.25;
 
 // 현재 약물의 계산 결과 묶음
 function model() {
   const drug = state.drug, D = C.DRUGS[drug], plan = state.drugs[drug];
   const doses = IO.dosesAsDays(plan), tNow = nowDay(), today = C.dn(todayIso());
-  const startDay = plan.start ? C.firstDoseDay(plan.start, plan.weekday) : doses.length ? doses[0].day : today;
+  const startDay = plan.start ? C.firstDoseDay(plan.start, plan.weekday) : doses.length ? C.calDay(doses[0].day) : today;
   const n = D.steps.length;
   const end = Math.max(today + 84, startDay + (n - 1) * 28 + 56);   // 오늘+12주, 또는 최대 용량 도달 후 일정해질 때(+8주)까지
   const std = C.standardDoses(drug, startDay, end);
   const lastMg = doses.length ? doses.at(-1).mg : D.steps[0];
-  const next = C.nextDoseDay(doses, today);
+  const next = C.nextDoseDay(doses, today);   // 달력 날짜(정수 일)
+  const lastTime = plan.doses.length ? plan.doses.at(-1).time || null : null;
+  const nextAt = next == null ? null : next + C.timeFrac(lastTime);   // 예측 투약은 직전 시각을 이어받음
   const fut = [...doses];
-  if (next != null) for (let d = next; d <= end; d += 7) fut.push({ day: d, mg: lastMg });
+  if (nextAt != null) for (let d = nextAt; d <= end; d += 7) fut.push({ day: d, mg: lastMg });
   const target = C.toMg(drug, C.ssAvg(drug, D.steps.at(-1)));   // 최대 유지용량 정상상태 주평균 잔존량
-  return { drug, D, plan, doses, tNow, today, startDay, end, std, lastMg, next, fut, target };
+  return { drug, D, plan, doses, tNow, today, startDay, end, std, lastMg, next, lastTime, nextAt, fut, target };
 }
 
 // 몸속 잔존량(mg) 곡선
 function curve(drug, doses, from, to) {
   const out = [];
-  for (let t = from; t <= to + 1e-9; t += SAMPLE) out.push({ x: t, y: C.toMg(drug, C.concAt(drug, doses, t)) });
+  for (const t of C.sampleTimes(doses, from, to)) out.push({ x: t, y: C.toMg(drug, C.concAt(drug, doses, t)) });
   return out;
 }
 // 7일 평균 잔존량(mg) 곡선 (겹쳐 보기용)
@@ -267,7 +290,7 @@ function renderKpi(m) {
   $('kpiMinePct').textContent = mine == null ? '' : `목표의 ${Math.round(mine / m.target * 100)}%`;
   $('kpiStd').textContent = std == null ? '-' : mg2(std);
   $('kpiPos').textContent = !pos ? '-' : pos.beyond ? '최대 용량 이상' : `${pos.week}주차 (${fmtDay(Math.floor(pos.day))})`;
-  $('kpiNext').textContent = m.next == null ? '-' : fmtDay(m.next);
+  $('kpiNext').textContent = m.next == null ? '-' : fmtDay(m.next) + (m.lastTime ? ` ${m.lastTime}` : '');
 }
 
 function renderConc(m) {
@@ -356,15 +379,19 @@ function renderDoses(m) {
   const { D, plan } = m, tIso = todayIso();
   $('planStart').value = plan.start || '';
   $('planWeekday').value = plan.weekday == null ? '' : String(plan.weekday);
-  const hasToday = plan.doses.some(d => d.date === tIso);
-  $('todayToggle').textContent = hasToday ? '✓ 오늘 투약함 (취소)' : '오늘 투약 기록';
-  $('todayToggle').classList.toggle('pri', !hasToday);
+  const todayDose = plan.doses.find(d => d.date === tIso);
+  $('todayToggle').textContent = todayDose ? `✓ 오늘 투약함${todayDose.time ? ' ' + todayDose.time : ''} (취소)` : '지금 투약';
+  $('todayToggle').classList.toggle('pri', !todayDose);
+  const missing = plan.doses.filter(d => !d.time).length;
+  $('bulkTime').hidden = !missing;
+  $('bulkTimeCount').textContent = `시각 미입력 ${missing}건`;
+  if (missing && !$('bulkTimeVal').value) $('bulkTimeVal').value = [...plan.doses].reverse().find(d => d.time)?.time || '';
   const rows = plan.doses.map((d, i) => ({ day: C.dn(d.date), html: `<tr class="dose" data-date="${d.date}"><td>${i + 1}</td>
-    <td><input type="date" value="${d.date}" data-act="date"></td>
+    <td class="dt"><input type="date" value="${d.date}" data-act="date"><input type="time" value="${d.time || ''}" data-act="time" class="${d.time ? '' : 'unset'}" aria-label="시각"></td>
     <td><select data-act="mg">${D.steps.map(s => `<option value="${s}"${s === d.mg ? ' selected' : ''}>${s}mg</option>`).join('')}</select></td>
     <td><button class="btn" data-act="del" aria-label="삭제">삭제</button></td></tr>` }));
   for (const day of C.missedSlots(m.doses)) rows.push({ day, count: false, html: `<tr class="miss"><td style="color:var(--red)">✕</td><td colspan="3" style="color:var(--sub)">${fmtDay(day)} 누락</td></tr>` });
-  $('doseList').innerHTML = monthFold('doseList', rows, '<thead><tr><th>#</th><th>날짜</th><th>용량</th><th></th></tr></thead>',
+  $('doseList').innerHTML = monthFold('doseList', rows, '<thead><tr><th>#</th><th>날짜 · 시각</th><th>용량</th><th></th></tr></thead>',
     '기록이 없습니다. 시작일을 넣고 표준 일정으로 채우거나 회차를 추가하세요.');
 }
 renderers.push(renderDoses);
@@ -386,14 +413,24 @@ $('fillStd').addEventListener('click', () => {
 $('addDose').addEventListener('click', () => {
   const p = state.drugs[state.drug], last = p.doses.at(-1);
   const date = last ? C.isoOf(C.dn(last.date) + 7) : (p.start || todayIso());
-  tryCommit(() => IO.upsertDose(state, state.drug, { date, mg: last ? last.mg : C.DRUGS[state.drug].steps[0] }));
+  tryCommit(() => IO.upsertDose(state, state.drug, { date, mg: last ? last.mg : C.DRUGS[state.drug].steps[0], time: last?.time }));
 });
-$('todayToggle').addEventListener('click', () => tryCommit(() => IO.toggleToday(state, state.drug, todayIso())));
+// 지금 투약: 바로 기록(현재 시각), 다시 누르면 오늘 기록 취소. 둘 다 되돌리기 가능
+$('todayToggle').addEventListener('click', () => {
+  const prev = state, drug = state.drug, tIso = todayIso();
+  const had = state.drugs[drug].doses.some(d => d.date === tIso);
+  tryCommit(() => IO.toggleToday(state, drug, tIso, nowHHMM()));
+  if (state === prev) return;
+  const d = state.drugs[drug].doses.find(x => x.date === tIso);
+  toast(had ? '오늘 투약 기록을 취소했습니다' : `${d.time} ${C.DRUGS[drug].name} ${d.mg}mg 기록됨`, { label: '되돌리기', run: () => commit(prev) });
+});
+$('bulkTimeApply').addEventListener('click', () => tryCommit(() => IO.applyTimeToMissing(state, state.drug, $('bulkTimeVal').value)));
 $('doseList').addEventListener('change', e => {
   const tr = e.target.closest('tr.dose'); if (!tr) return;
   const old = tr.dataset.date, date = tr.querySelector('[data-act=date]').value, mg = +tr.querySelector('[data-act=mg]').value;
+  const time = tr.querySelector('[data-act=time]').value;
   if (!date) return render();
-  tryCommit(() => IO.upsertDose(state, state.drug, { date, mg }, old));
+  tryCommit(() => IO.upsertDose(state, state.drug, { date, mg, time }, old));
 });
 $('doseList').addEventListener('click', e => {
   if (e.target.dataset.act !== 'del') return;
@@ -614,7 +651,7 @@ function renderTaper(m) {
   const { drug, D } = m, steps = D.steps, mg = m.lastMg;
   const key = `${drug}|${mg}`;
   if (taper.key !== key) { taper.key = key; taper.scen = taperPreset('interval', steps, mg); }
-  const firstDay = m.doses.length ? C.nextDoseDay(m.doses, m.today) : m.today;
+  const firstDay = m.doses.length ? m.nextAt : m.today;   // 다음 예정일 + 직전 투약 시각
   const results = taper.scen.map(sc => C.taperResult(drug, m.doses, sc, firstDay, mg));
   const base = C.taperResult(drug, m.doses, [{ mg, interval: 7 }], firstDay, mg);
   $('taperHint').textContent = `출발: 오늘까지의 투약 기록. 현재 ${mg}mg·7일 간격 유지 시 주평균 ${mg2(base.final.avg)}. 첫 변경 투약일 ${fmtDay(firstDay)}.`;
@@ -634,10 +671,10 @@ function renderTaper(m) {
   results.forEach((r, i) => ds.push({ data: curve(drug, r.all, firstDay, end), color: TAPER_COLORS[i], width: 1.8 }));
   const decor = { today: m.tNow, todayLabel: true };
   if (!taperChart) {
-    taperChart = G1Chart.series($('taperCanvas'), { kind: 'mg', datasets: ds, decor, anchor: firstDay });
+    taperChart = G1Chart.series($('taperCanvas'), { kind: 'mg', datasets: ds, decor, anchor: C.calDay(firstDay) });
     charts.taper = taperChart.chart;
     taperLink = G1Chart.link([taperChart], { fullMin: lo, fullMax: end });
-  } else { taperChart.update(ds, decor, firstDay); taperLink.setFull(lo, end, false); }
+  } else { taperChart.update(ds, decor, C.calDay(firstDay)); taperLink.setFull(lo, end, false); }
   $('taperLeg').innerHTML = `<span><i style="border-color:#7d8d96;border-top-style:dashed"></i>현재대로 유지 (${mg}mg·7일)</span>` +
     results.map((_, i) => `<span><i style="border-color:${TAPER_COLORS[i]}"></i>시나리오 ${i + 1}</span>`).join('');
   $('taperTable').innerHTML = results.map((r, i) => `<tr data-pct="${r.pctOfCurrent}"><td><span style="color:${TAPER_COLORS[i]}">●</span> ${i + 1}</td>

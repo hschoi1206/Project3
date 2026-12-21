@@ -5,13 +5,16 @@
   const KEY = 'glp1Sim.v1';
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   const validIso = s => typeof s === 'string' && ISO.test(s) && C.isoOf(C.dn(s)) === s;
+  const validTime = t => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  // 투약 1건: { date, mg, time? } (time은 기기 현지 시각 HH:MM, 없으면 00:00으로 계산)
+  const doseRec = (date, mg, time) => (validTime(time) ? { date, mg, time } : { date, mg });
 
   const emptyPlan = () => ({ start: null, weekday: null, doses: [] });
   const emptyState = () => ({ v: 1, drug: 'wegovy', unit: 'max', drugs: { wegovy: emptyPlan(), mounjaro: emptyPlan() }, weights: [] });
 
   /* ===== 투약 메모 태그 ===== */
   const DOSE_TAG = '💉';
-  const doseTag = (drug, mg) => `${DOSE_TAG}${C.DRUGS[drug].name} ${mg}mg`;
+  const doseTag = (drug, mg, time) => `${DOSE_TAG}${C.DRUGS[drug].name} ${mg}mg${time ? ' ' + time : ''}`;
   function stripDoseTag(memo) {
     const m = String(memo || '');
     if (m.startsWith(DOSE_TAG)) return '';
@@ -77,7 +80,7 @@
     const m = new Map(weights.map(w => [w.date, { ...w }]));
     for (const d of doses) {
       const w = m.get(d.date) || { date: d.date, weight: null, waist: null, memo: '' };
-      const tag = doseTag(drug, d.mg);
+      const tag = doseTag(drug, d.mg, d.time);
       w.memo = w.memo ? `${w.memo} | ${tag}` : tag;
       m.set(d.date, w);
     }
@@ -93,7 +96,7 @@
     if (validIso(p.start)) out.start = p.start;
     if (Number.isInteger(p.weekday) && p.weekday >= 0 && p.weekday <= 6) out.weekday = p.weekday;
     const m = new Map();
-    for (const d of Array.isArray(p.doses) ? p.doses : []) if (d && validIso(d.date) && steps.includes(d.mg)) m.set(d.date, { date: d.date, mg: d.mg });
+    for (const d of Array.isArray(p.doses) ? p.doses : []) if (d && validIso(d.date) && steps.includes(d.mg)) m.set(d.date, doseRec(d.date, d.mg, d.time));
     out.doses = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
     return out;
   }
@@ -135,12 +138,13 @@
     s.drugs[drug].weekday = Number.isInteger(weekday) && weekday >= 0 && weekday <= 6 ? weekday : null;
     return s;
   }
-  function upsertDose(state, drug, { date, mg }, oldDate) {
+  function upsertDose(state, drug, { date, mg, time }, oldDate) {
     if (!validIso(date)) throw new Error('날짜가 올바르지 않습니다');
     if (!C.DRUGS[drug].steps.includes(mg)) throw new Error('라벨에 없는 용량입니다');
+    if (time && !validTime(time)) throw new Error('시각이 올바르지 않습니다');
     const s = clone(state), p = s.drugs[drug];
     p.doses = p.doses.filter(d => d.date !== date && d.date !== oldDate);
-    p.doses.push({ date, mg });
+    p.doses.push(doseRec(date, mg, time));
     sortDoses(p.doses);
     return s;
   }
@@ -162,11 +166,19 @@
     sortDoses(p.doses);
     return s;
   }
-  function toggleToday(state, drug, todayIso) {
+  // 오늘 기록이 없으면 지금 시각(time)으로 추가, 있으면 취소
+  function toggleToday(state, drug, todayIso, time) {
     const p = state.drugs[drug];
     if (p.doses.some(d => d.date === todayIso)) return removeDose(state, drug, todayIso);
     const mg = p.doses.length ? p.doses.at(-1).mg : C.DRUGS[drug].steps[0];
-    return upsertDose(state, drug, { date: todayIso, mg });
+    return upsertDose(state, drug, { date: todayIso, mg, time });
+  }
+  // 시각이 없는 기록에만 같은 시각을 넣는다
+  function applyTimeToMissing(state, drug, time) {
+    if (!validTime(time)) throw new Error('시각을 입력하세요');
+    const s = clone(state);
+    s.drugs[drug].doses = s.drugs[drug].doses.map(d => (d.time ? d : { ...d, time }));
+    return s;
   }
   function upsertWeight(state, { date, weight, memo }) {
     if (!validIso(date)) throw new Error('날짜가 올바르지 않습니다');
@@ -182,11 +194,12 @@
     s.weights = s.weights.filter(w => w.date !== date);
     return s;
   }
-  const dosesAsDays = plan => plan.doses.map(d => ({ day: C.dn(d.date), mg: d.mg }));
+  // 약물량 계산용 소수 일 (날짜 + 시각). 달력 로직은 core에서 정수 일로 내려 쓴다
+  const dosesAsDays = plan => plan.doses.map(d => ({ day: C.dn(d.date) + C.timeFrac(d.time), mg: d.mg }));
 
   const G1IO = { KEY, emptyState, decodeText, DOSE_TAG, doseTag, stripDoseTag, parseP1Csv, importWeights, exportP1Csv,
     normalizeState, toBackup, fromBackup, loadState, saveState,
-    setPlan, upsertDose, removeDose, fillStandard, toggleToday, upsertWeight, removeWeight, dosesAsDays };
+    setPlan, upsertDose, removeDose, fillStandard, toggleToday, applyTimeToMissing, upsertWeight, removeWeight, dosesAsDays };
   root.G1IO = G1IO;
   if (typeof module !== 'undefined' && module.exports) module.exports = G1IO;
 })(typeof self !== 'undefined' ? self : globalThis);

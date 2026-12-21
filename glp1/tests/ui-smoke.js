@@ -30,13 +30,13 @@ async function pinch(page, sel, from, to, fx = 0.5) {
   await page.waitForTimeout(150);
 }
 
-async function open(browser, state) {
+async function open(browser, state, now = '2026-11-29T00:10:00') {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  await page.clock.setFixedTime(new Date('2026-11-29T00:10:00'));
+  await page.clock.setFixedTime(new Date(now));
   await page.goto(URL);
   if (state) { await page.evaluate(s => localStorage.setItem('glp1Sim.v1', JSON.stringify(s)), state); await page.reload(); }
   await page.waitForTimeout(300);
@@ -245,6 +245,41 @@ async function open(browser, state) {
       await page.locator('#taperScen [data-sc="0"] tr.stage').last().locator('input[data-f="interval"]').dispatchEvent('change');
       check(await page.evaluate(() => window.__g1.charts.taper.data.datasets.length) >= 2, 'taper chart drawn with baseline + scenarios');
       check(errors.length === 0, 'taper: no console errors ' + errors.join('|'));
+      await ctx.close();
+    }
+    // v1.2.0 투약 시각: 지금 투약 + 되돌리기, 시각 수정, 미입력 일괄 적용, 시간 단위 확대
+    {
+      const st = mockState(); st.drugs.wegovy.doses.pop();   // 오늘(11/29) 기록 없음
+      const { page, ctx, errors } = await open(browser, st, '2026-11-29T21:07:00');
+      await tab(page, 'log');
+      check((await page.locator('#todayToggle').innerText()).trim() === '지금 투약', 'button reads 지금 투약');
+      await page.click('#todayToggle');
+      check(JSON.stringify(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.at(-1))) === '{"date":"2026-11-29","mg":0.5,"time":"21:07"}', 'now-dose recorded with current time 21:07');
+      check((await page.locator('#todayToggle').innerText()).includes('21:07'), 'toggle shows recorded time');
+      await page.click('#toast button');
+      check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.length) === 8, 'undo removes the now-dose');
+      await page.click('#todayToggle');
+      await page.click('#todayToggle');
+      check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.length) === 8, 'second press cancels (toggle kept)');
+      check(await page.locator('#bulkTime').isVisible() && (await page.locator('#bulkTimeCount').innerText()).includes('8건'), 'missing-time count shown');
+      const row = page.locator('#doseList tr.dose').first();
+      await row.locator('input[data-act="time"]').fill('20:30');
+      await row.locator('input[data-act="time"]').dispatchEvent('change');
+      check(await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.at(-1).time) === '20:30', 'row time edit saved');
+      await page.fill('#bulkTimeVal', '21:00'); await page.click('#bulkTimeApply');
+      const times = await page.evaluate(() => window.__g1.state.drugs.wegovy.doses.map(d => d.time));
+      check(times.every(t => t) && times.at(-1) === '20:30' && times[0] === '21:00', 'bulk apply fills only missing times');
+      check(!(await page.locator('#bulkTime').isVisible()), 'bulk row hidden when none missing');
+      await tab(page, 'home');
+      check((await page.locator('#kpiNext').innerText()).includes('20:30'), 'next dose shows inherited time');
+      for (let i = 0; i < 8; i++) {
+        const span = await page.evaluate(() => { const x = window.__g1.charts.conc.scales.x; return x.max - x.min; });
+        if (span <= 3) break;
+        await pinch(page, '#concCanvas', 30, 150, 0.7);
+      }
+      const z = await page.evaluate(() => { const c = window.__g1.charts.conc; return { span: c.scales.x.max - c.scales.x.min, step: c.$g1.xStep, labels: c.scales.x.ticks.map(t => t.label) }; });
+      check(z.span <= 3 && z.step === 0.25 && z.labels.some(l => /시$/.test(l)), `zoomed ≤3 days → 6-hour ticks (${z.span.toFixed(2)}d, ${z.labels.join(' ')})`);
+      check(errors.length === 0, 'dose time: no console errors ' + errors.join('|'));
       await ctx.close();
     }
     if (!process.exitCode) console.log('OK');

@@ -4,7 +4,11 @@
   'use strict';
   const DAY = 86400000;
   const dn = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY; };
-  const isoOf = n => new Date(Math.round(n) * DAY).toISOString().slice(0, 10);
+  // 소수 일(시각 포함)도 그날 날짜로 (내림). 부동소수 오차 대비 1e-9
+  const isoOf = n => new Date(Math.floor(n + 1e-9) * DAY).toISOString().slice(0, 10);
+  const calDay = n => Math.floor(n + 1e-9);
+  // 'HH:MM' → 하루 중 비율. 없으면 0 (00:00)
+  const timeFrac = t => { if (!t) return 0; const [h, m] = t.split(':').map(Number); return (h * 60 + m) / 1440; };
 
   const DRUGS = {
     wegovy: { key: 'wegovy', name: '위고비', halfLifeH: 168, tmaxH: 56, F: 0.89, steps: [0.25, 0.5, 1, 1.7, 2.4] },
@@ -81,8 +85,9 @@
   }
 
   // 연속 투약 간격이 11일 이상이면 이전 투약 +7, +14 … (다음 투약 3일 전까지) 자리를 누락으로 본다
+  // 달력 기준(정수 일)으로 판단: 투약 시각은 무시
   function missedSlots(doses) {
-    const s = byDay(doses), out = [];
+    const s = byDay(doses).map(d => ({ day: calDay(d.day) })), out = [];
     for (let i = 1; i < s.length; i++) {
       const prev = s[i - 1].day, next = s[i].day;
       if (next - prev < 11) continue;
@@ -93,7 +98,7 @@
   // 마지막 투약 + 7k 중 오늘 이후(오늘 포함) 첫 날. 단 마지막 투약 당일은 제외
   function nextDoseDay(doses, today) {
     if (!doses.length) return null;
-    const last = Math.max(...doses.map(d => d.day));
+    const last = calDay(Math.max(...doses.map(d => d.day)));
     let d = last + 7;
     while (d < today) d += 7;
     return d;
@@ -152,7 +157,20 @@
     const p = (hi - lo) * padRatio;
     return [lo - p, hi + p];
   }
-  const dayTicks = span => (span > 84 ? { step: 28, minor: 7 } : span > 14 ? { step: 7, minor: 1 } : { step: 1, minor: null });
+  const dayTicks = span => (span > 84 ? { step: 28, minor: 7 } : span > 14 ? { step: 7, minor: 1 } : span > 3 ? { step: 1, minor: null } : { step: 0.25, minor: 1 / 24 });
+
+  // 곡선 샘플 시점: 기본 6시간 격자 + 각 투약 후 3일은 1시간 간격 + 투약 시점 자체 (오름차순, 중복 제거)
+  function sampleTimes(doses, from, to) {
+    const ts = [];
+    for (let t = from; t <= to + 1e-9; t += 0.25) ts.push(t);
+    for (const d of doses) {
+      if (d.day > to || d.day + 3 < from) continue;
+      for (let h = 0; h <= 72; h++) { const t = d.day + h / 24; if (t >= from && t <= to) ts.push(t); }
+    }
+    ts.push(to);
+    ts.sort((a, b) => a - b);
+    return ts.filter((t, i) => i === 0 || t - ts[i - 1] > 1e-6);
+  }
 
   // 관계도용 주별 점: 시작일부터 완료된 주마다 (그 주 평균 잔존량 mg, 그 주 평균 체중). 체중 없는 주는 제외
   function weeklyRelation(drug, doses, weights, startDay, today) {
@@ -201,7 +219,7 @@
     return { doses, all, final, current, pctOfCurrent: Math.round(final.avg / current.avg * 100), reachWeeks, horizon, finiteEnd: firstDay + finite };
   }
 
-  const G1Core = { windowAvg, expandTaper, cycleLevels, taperResult, weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
+  const G1Core = { timeFrac, calDay, sampleTimes, windowAvg, expandTaper, cycleLevels, taperResult, weeklyRelation, DRUGS, dn, isoOf, pk, concAt, ssAvg, weekAvg, pct, toMg, MG_STEPS, MG_MINOR,
     stdMgAt, standardDoses, positionOnStandard, firstDoseDay, missedSlots, nextDoseDay,
     simulateResume, controlDoses, resumeStats, PCT_STEPS, PCT_MINOR, KG_STEPS, KG_MINOR, niceTicks, fitRange, dayTicks };
   root.G1Core = G1Core;

@@ -4,9 +4,14 @@
   'use strict';
   const C = root.G1Core;
   const COLORS = { grid: '#2f424e', minor: '#27373f', text: '#8fa3ac', today: '#ff8f80', dose: '#7aa7ff', miss: '#ff8f80', label: '#c5d2d7', labelBg: 'rgba(28,42,50,.92)' };
-  const MIN_SPAN = 7;
+  const MIN_SPAN = 1;   // 최소 1일까지 확대 (시간 단위 눈금)
 
-  const labelOf = day => { const s = C.isoOf(day); return `${+s.slice(5, 7)}/${+s.slice(8, 10)}`; };
+  // 자정은 날짜(12/21), 그 외 시각은 '6시'처럼
+  const labelOf = day => {
+    const h = Math.round((day - C.calDay(day)) * 24);
+    if (h % 24) return `${h}시`;
+    const s = C.isoOf(day + 0.5); return `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
+  };
 
   // 보조눈금(점선)과 X 보조눈금, 장식(용량 띠, 오늘선, 투약 ▼ / 누락 ✕)
   const decorPlugin = {
@@ -33,7 +38,8 @@
       }
       const xm = g.xMinor;
       if (xm) for (let v = g.anchor + Math.ceil((x.min - g.anchor) / xm) * xm; v <= x.max; v += xm) {
-        if ((v - g.anchor) % g.xStep === 0) continue;
+        const k = (v - g.anchor) / g.xStep;
+        if (Math.abs(k - Math.round(k)) < 1e-6) continue;
         const px = Math.round(x.getPixelForValue(v)) + 0.5;
         ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
       }
